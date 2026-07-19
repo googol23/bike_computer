@@ -6,9 +6,11 @@ from .navigation_info import NavigationInfoWidget
 from .route_list import RouteListWidget
 
 
+
 from gpx.navigation import NavigationStreamer
 from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m
+from gpx.route_cache import RouteEntry
 
 from events import EventType
 
@@ -75,44 +77,37 @@ class NavigationWidget(Widget):
         # or whenever the area is reaused by childern
         self.clear_before_render = True
 
-        self.route_list = RouteListWidget("Route list", x, y, w, h)
+        self.route_list = RouteListWidget(
+            "Route list",
+            x,
+            y,
+            w,
+            h,
+            on_route_selected=self.start_navigation,
+        )
 
-    def handle_touch(
-        self,
-        point: tuple[int, int],
-        event_type: EventType | None,
-    ):
-        if event_type == EventType.LONG_PRESS:
-            self.route_list.toggle()
-    
-            print(
-                "RouteList visibility changed to",
-                self.route_list.visible,
-            )
-    
-            if self.route_list.visible:
-                self.dirty = True
-                self.route_list._mark_all_dirty()
-            else:
-                print("Redrawing navigation after closing route list")
-                self._mark_all_dirty()
-                self.clear_before_render = True
-    
-            return
-    
+    def start_navigation(self, route: RouteEntry):
+        print(f"[DEBUG] Starting navigation for {route.name}")
+        self.load_route(route.gpx_path)    
+        
+    def handle_touch(self, point: tuple[int, int], event_type: EventType | None):
+
         if self.route_list.visible:
-            print("Passing touch to route list")
+            print("[DEBUG] Passing touch to route list")
             self.route_list.handle_touch(point, event_type)
     
             if self.route_list.dirty:
                 self.dirty = True
     
-            return
+            if not self.route_list.visible:
+                # Change of visibility state indicates close buttom was pressed
+                print("[DEBUG] Redrawing navigation after closing route list")
+                self._mark_all_dirty()
+                self.clear_before_render = True
+
+            return        
     
-        if (
-            event_type == EventType.SINGLE_TAP
-            and self.route_widget.contains_point(point)
-        ):
+        if event_type == EventType.SINGLE_TAP and self.route_widget.contains_point(point):
             self.scale_index = (
                 self.scale_index + 1
             ) % len(self.ROUTE_SCALES_KM)
@@ -121,28 +116,30 @@ class NavigationWidget(Widget):
                 self.scale_index
             ]
     
-            print(
-                "Route scale changed to:",
-                int(self.scale * 1000),
-                "m",
-            )
+            print(f"[DEBUG] Route scale changed to: {int(self.scale * 1000)} m")
     
             self._reload_visible_route()
 
+        elif event_type == EventType.LONG_PRESS:
+            if not self.route_list.visible:
+                print(f"[DEBUG] RouteList visibility changed to {self.route_list.visible}")
+                self.dirty = True
+                self.route_list._mark_all_dirty()
+                return self.route_list.open()
 
-    def load_route(self, route_name):
-        self.streamer = GPXStreamer("routes/" + route_name + ".gpx")
-        self.streamer.get_next_d_km(None, None, self.scale)
+
+    def load_route(self, gpx_path):
+        self.streamer = GPXStreamer(gpx_path)
+        self.streamer.get_next_d_km(self.last_lat, self.last_lon, self.scale)
 
         self.nav_streamer = self.streamer.stream_navigation()
 
         self.route_widget.set_streamer(self.streamer)
         self.elevation_widget.set_streamer(self.streamer)
-
         self.nav_info_widget.nav_streamer = self.nav_streamer
         self.nav_info_widget.update(None)
 
-        self.dirty = True
+        self._mark_all_dirty()
 
     def _reload_visible_route(self):
         if self.streamer is None:
@@ -179,14 +176,8 @@ class NavigationWidget(Widget):
         self.route_widget.update((lat, lon))
         self.elevation_widget.update((lat, lon))
     
-        if (
-            self.nav_streamer is not None
-            and self.nav_streamer.update_position(lat, lon)
-        ):
-            print(
-                "New navigation instructions:",
-                self.nav_streamer.get_current(),
-            )
+        if self.nav_streamer is not None and self.nav_streamer.update_position(lat, lon):
+            print(f"[DEBUG] New navigation instructions: {self.nav_streamer.get_current()}")
             self.nav_info_widget.update(None)
     
         if (

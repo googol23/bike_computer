@@ -3,6 +3,7 @@ from .widget import Widget
 from .buttom import Buttom
 from .text import TextWidget
 from .route_preview import RoutePreviewWidget
+from gpx.route_cache import RouteEntry, read_route_metadata, ensure_route_cache
 
 from events import EventType
 import os
@@ -24,7 +25,7 @@ class RouteListWidget(Widget):
         self.on_route_selected = on_route_selected
 
         self.visible = False
-        self.routes = []
+        self.routes: list[RouteEntry] = []
 
         self.selected_index = None
         self.current_page = 0
@@ -36,15 +37,17 @@ class RouteListWidget(Widget):
         self.padding = 5
         self.row_height = self.font_size + 2 * self.padding
 
-        button_w = 16
-        button_h = 32
+        buttom_w = 16
+        buttom_h = 32
 
         # Split the widget into list and preview panels.
         self.list_panel_w = (
             self.w - 3 * self.padding
         ) // 2
 
-        self.list_panel_h = self.h
+        self.list_panel_x = self.x + self.padding
+        self.list_panel_y = self.y + 2*self.padding + buttom_h
+        self.list_panel_h = self.h - 2*buttom_h - 4*self.padding
 
         preview_panel_x = (
             self.x
@@ -76,37 +79,57 @@ class RouteListWidget(Widget):
         self.button_prev = Buttom(
             "ButtonPrevious",
             self.x + self.padding,
-            self.y + self.h - self.padding - button_h,
-            button_w,
-            button_h,
+            self.y + self.h - self.padding - buttom_h,
+            buttom_w,
+            buttom_h,
             on_push=self.previous_page,
         )
 
         self.button_next = Buttom(
             "ButtonNext",
-            self.list_panel_w - self.padding - button_w,
-            self.y + self.h - self.padding - button_h,
-            button_w,
-            button_h,
+            self.list_panel_w - self.padding - buttom_w,
+            self.y + self.h - self.padding - buttom_h,
+            buttom_w,
+            buttom_h,
             on_push=self.next_page,
+        )
+
+        self.button_load = Buttom(
+            "ButtomLoadRoute",
+            preview_panel_x + preview_panel_w - buttom_w - self.padding,
+            self.y + self.h - self.padding - buttom_h,
+            buttom_w,
+            buttom_h,
+            on_push=self.load_selected_route,
+        )
+
+        self.button_exit = Buttom(
+            "ButtomExit",
+            self.x + self.padding,
+            self.y + self.padding,
+            buttom_w,
+            buttom_h,
+            on_push=self.close,
         )
 
         self.page_index = TextWidget(
             "PageIndex",
-            self.x + self.padding + button_w,
-            self.y + self.h - self.padding - button_h,
-            (self.list_panel_w - self.padding - button_w) - (self.x + self.padding + button_w),
-            button_h,
+            self.x + self.padding + buttom_w,
+            self.y + self.h - self.padding - buttom_h,
+            (self.list_panel_w - self.padding - buttom_w) - (self.x + self.padding + buttom_w),
+            buttom_h,
             f"{self.current_page+1}/{self.page_count()}",
             font_size=16,
             align="center",
         )
-        
+
         self.widgets = [
             self.button_prev,
             self.button_next,
             self.page_index,
             self.route_preview,
+            self.button_load,
+            self.button_exit
         ]
 
     def routes_per_page(self):
@@ -170,6 +193,33 @@ class RouteListWidget(Widget):
 
         return index
 
+    def select_route(self, index):
+        route = self.routes[index]
+
+        print(
+            "RouteListWidget: selected route",
+            index,
+            route.name,
+        )
+
+        if route.metadata is None:
+            route.metadata = ensure_route_cache(
+                route
+            )
+
+        if route.metadata is None:
+            print(
+                "Could not load route:",
+                route.name,
+            )
+            return
+
+        self.route_preview.set_route(
+            route_name=route.name,
+            route_info=route.metadata,
+            cache_path=route.cache_path,
+        )
+
     def handle_touch(self, point, event_type):
         if not self.visible:
             return
@@ -177,32 +227,49 @@ class RouteListWidget(Widget):
         # Paging buttons have priority.
         self.button_prev.handle_touch(point, event_type)
         self.button_next.handle_touch(point, event_type)
+        self.button_load.handle_touch(point, event_type)
+        self.button_exit.handle_touch(point, event_type)
 
         if event_type == EventType.SINGLE_TAP:
             selected_index = self.get_item_at_point(
                 point
             )
-    
+
             if selected_index is None:
                 return
-    
+
             self.selected_index = selected_index
-            route_name = self.routes[selected_index]
-    
+            route_name = self.routes[selected_index].name
+
             print(
                 "RouteListWidget: selected route",
                 selected_index,
                 route_name,
             )
-    
-            self.route_preview.set_route(route_name)
-    
+
+            self.select_route(self.selected_index)
+
             self._mark_all_dirty()
+        elif event_type == EventType.LONG_PRESS:
+            if self.route_preview.contains_point(point):
+                self.load_selected_route()
 
-        elif event_type == EventType.DOUBLE_TAP:
-            # Current route is loaded
-            self.on_route_selected(self.routes[selected_index])
-
+    def load_selected_route(self):
+        if self.selected_index is None:
+            print("[DEBUG] RouteListWidget: no route selected")
+            return
+    
+        if not 0 <= self.selected_index < len(self.routes):
+            print("[DEBUG] RouteListWidget: invalid selected route")
+            return
+    
+        route = self.routes[self.selected_index]
+    
+        if self.on_route_selected is not None:
+            self.on_route_selected(route)
+    
+        self.close()
+        
 
     def next_page(self):
         page_count = self.page_count()
@@ -253,7 +320,7 @@ class RouteListWidget(Widget):
         self.route_preview.dirty = True
 
         self.page_index.set_text(f"{self.current_page+1}/{self.page_count()}")
-        
+
         print(
             "RouteListWidget: page",
             self.current_page + 1,
@@ -261,51 +328,62 @@ class RouteListWidget(Widget):
             page_count,
         )
 
-    def reload_routes(self):
-        self.routes.clear()
+    def load_routes(self):
+        self.routes = []
 
         try:
-            filenames = os.listdir(
-                self.routes_folder
-            )
-        except OSError as error:
-            print(
-                "RouteListWidget: could not open",
-                self.routes_folder,
-                error,
-            )
-
-            self.current_page = 0
-            self.selected_index = None
-            self.dirty = True
-            return False
+            filenames = os.listdir("routes")
+        except Exception as e:
+            print("Failed to list routes:", e)
+            self.routes_loaded = True
+            return
 
         for filename in filenames:
-            if filename.lower().endswith(".gpx"):
-                self.routes.append(
-                    filename[:-4]
-                )
+            if not filename.endswith(".gpx"):
+                continue
 
-        self.routes.sort()
+            route_name = filename[:-4]
 
-        self.current_page = 0
-        self.selected_index = None
-        self.route_preview.clear()
+            route = RouteEntry(
+                name=route_name,
+                gpx_path="/routes/" + filename,
+                cache_path="/cache/routes/" + route_name + ".bin"
+            )
 
-        print(
-            "RouteListWidget:",
-            len(self.routes),
-            "routes found in",
-            self.routes_folder,
+            route.metadata = read_route_metadata(
+                route.cache_path,
+                route.name,
+            )
+
+            self.routes.append(route)
+
+        self.routes.sort(
+            key=lambda route: route.name.lower()
         )
 
+        self.routes_loaded = True
         self.dirty = True
-        return True
+
+    def reload_routes(self):
+        self.routes.clear()
+        self.load_routes()
 
     def open(self):
-        self.reload_routes()
+        if not self.routes_loaded:
+            self.load_routes()
+
         self.visible = True
+
         self._mark_all_dirty()
+
+    def refresh_routes(self):
+        self.routes = []
+        self.routes_loaded = False
+        self.selected_index = None
+
+        self.load_routes()
+
+        self.dirty = True
 
     def close(self):
         self.visible = False
@@ -338,10 +416,9 @@ class RouteListWidget(Widget):
             )
 
             display.text(
-                self.x + self.padding,
-                self.y + self.padding,
-                self.list_panel_w
-                - 2 * self.padding,
+                self.list_panel_x,
+                self.list_panel_y,
+                self.list_panel_w - 2 * self.padding,
                 self.row_height,
                 "No routes found",
                 self.text_color,
@@ -380,7 +457,7 @@ class RouteListWidget(Widget):
             end_index - 1,
         )
 
-        y = self.y + self.padding
+        y = self.list_panel_y
 
         for index in range(
             start_index,
@@ -392,7 +469,7 @@ class RouteListWidget(Widget):
                 self.list_panel_w
                 - 2 * self.padding,
                 self.row_height,
-                self.routes[index],
+                self.routes[index].name,
                 self.text_color,
                 bg=self.background_color,
                 font_size=self.font_size,

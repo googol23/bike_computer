@@ -57,10 +57,7 @@ class NavigationInfoWidget(Widget):
         ]
 
     def update(self, values):
-        if (
-            self.nav_streamer is not None
-            and self.nav_streamer.get_current() is not None
-        ):
+        if self.nav_streamer is not None and self.nav_streamer.get_current() is not None:
             self.desc.text = self.nav_streamer.get_current()["desc"]
             self.desc.dirty = True
             self.dirty = True
@@ -68,9 +65,16 @@ class NavigationInfoWidget(Widget):
     def render(self, display):
         super().render(display)
 
-        sign = self.nav_streamer.get_current()["sign"]
+        if self.nav_streamer:
+            current_instruction = self.nav_streamer.get_current()
+            if current_instruction is None:
+                # TODO: render a text box with "Intruction unavailable"
+                return
 
-        arrow = ArrowSprites(display, sign)
-        arrow.blit(self.arrow_sprite_x, self.arrow_sprite_y)
-
-
+            try:
+                sign = current_instruction["sign"]
+        
+                arrow = ArrowSprites(display, sign)
+                arrow.blit(self.arrow_sprite_x, self.arrow_sprite_y)
+            except Exception as e:
+                print(e)
