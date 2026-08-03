@@ -13,6 +13,7 @@ class Widget:
 
         self.values: tuple = ()
         self.dirty = True
+        self.visible = True
         self.print()
 
     def print(self):
@@ -22,6 +23,22 @@ class Widget:
         self.dirty = True
         for w in self.widgets:
             w._mark_all_dirty()
+
+    def open(self):
+        self.visible = True
+        self._mark_all_dirty()
+        print(f"{self.name} opened")
+
+    def close(self):
+        self.visible = False
+        self.dirty = False
+        print(f"{self.name} closed")
+
+    def toggle(self):
+        if self.visible:
+            self.close()
+        else:
+            self.open()
         
     def contains_point(self, point: tuple[int,int] | None) -> bool:
         if point:
@@ -29,8 +46,9 @@ class Widget:
         return False
 
     def handle_touch(self, point: tuple[int,int], event_type: EventType | None):
-        for w in self.widgets:
-            w.handle_touch(point, event_type)
+        if self.visible:
+            for w in self.widgets:
+                w.handle_touch(point, event_type)
 
     def update(self, values):
         if values != self.values:

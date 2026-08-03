@@ -11,10 +11,12 @@ from widgets import (
     TimerWidget,
     NavigationWidget,
     AlarmWidget,
+    RouteRecorderWidget,
 )
 
 from alarms import Alarm, AlarmsManager
 from gpx.utils import distance_2d_m
+from gpx.route_recorder import RouteRecorder
 
 from events import EventQueue, Event, EventType
 import settings
@@ -44,6 +46,8 @@ class AppManager:
         self.display = display
         self.charger = charger
         self.gnss_module = gnss_module
+        
+        
         self.touch_gui = touch_gui
 
         self.sensors = sensors
@@ -54,22 +58,22 @@ class AppManager:
 
         # Alarms/Remainders
         self.alarms_manager = AlarmsManager([
-            # Alarm(
-            #     name = "hydration",
-            #     period = 10,
-            #     osd_duration=8,
-            #     message="Drink Water!"
-            # ),
-            # Alarm(
-            #     name = "food",
-            #     period = 10,
-            #     osd_duration=2,
-            #     message="Time for a snack!"
-            # )
+            Alarm(
+                name = "hydration",
+                period = 10,
+                osd_duration=8,
+                message="Drink Water!"
+            ),
+            Alarm(
+                name = "food",
+                period = 10,
+                osd_duration=2,
+                message="Time for a snack!"
+            )
         ])
         
         # Route
-        self.route = Route()
+        # self.route = Route()
         self._last_lat = None
         self._last_lon = None
         self._last_vel = None
@@ -79,6 +83,14 @@ class AppManager:
         self._n_points = 0
 
         self.timer = timer.Timer()
+
+        
+        self.recorder = RouteRecorder(
+            "routes/ride.gpx",
+            buffer_size=20,
+            duplicate_m=2,
+            tolerance_m=3,
+        )
 
         # HUD
         # HUD layout
@@ -168,10 +180,20 @@ class AppManager:
                 navigation_height,
             )
         )
-        
-        self.hud.widgets["NAVIGATION"].load_route(
-            "arheilgen_to_ludwigsturm"
+        self.hud.widgets["NAVIGATION"].open()
+        # self.hud.widgets["NAVIGATION"].load_route("/routes/arheilgen_to_ludwigsturm.gpx")
+
+        self.hud.add_widget(
+            RouteRecorderWidget(
+                "ROUTE_RECORDER",
+                margin,
+                navigation_y,
+                navigation_width,
+                navigation_height,
+                recorder=self.recorder,
+            )
         )
+        self.hud.widgets["ROUTE_RECORDER"].close()
         
         # ALARM STATUS PANEL
         self.hud.add_widget(
@@ -187,11 +209,37 @@ class AppManager:
         
         self.dirty = True
 
+    def _show_navigation(self):
+        self.hud.widgets["ROUTE_RECORDER"].close()
+        self.hud.widgets["NAVIGATION"].open()
+
+    def _show_route_recorder(self):
+        self.hud.widgets["NAVIGATION"].close()
+        self.hud.widgets["ROUTE_RECORDER"].open()
+
+    def _handle_swipe(self, event):
+        start = (event.x, event.y)
+    
+        navigation = self.hud.widgets["NAVIGATION"]
+        recorder = self.hud.widgets["ROUTE_RECORDER"]
+    
+        if not navigation.contains_point(start):
+            return
+    
+        dx = event.x2 - event.x
+    
+        if navigation.visible and dx < 0:
+            self._show_route_recorder()
+    
+        elif recorder.visible and dx > 0:
+            self._show_navigation()
+            
     # -----------------------------
     # GPX callback
     # -----------------------------
     def on_gpx(self, lat, lon, vel, die):        
         print(lat, lon, vel)
+        
         if not self.timer.is_running():
             return
         
@@ -248,6 +296,9 @@ class AppManager:
                         fix["speed"],
                         fix["fix"]
                     )
+
+                    self.recorder.add_point(fix)
+                    
                     print(fix)
                 else:
                     print("Waiting for gnss fix...")
@@ -309,7 +360,7 @@ class AppManager:
             point = self.touch_gui.get_point()
     
             self.touch_handler.update(point)
-    
+
             await asyncio.sleep_ms(settings.TOUCH_POLL_MS)
 
     async def _event_loop(self):
@@ -322,10 +373,23 @@ class AppManager:
     
             try:
                 point = (event.x, event.y)
-    
-                if event.type in [EventType.SINGLE_TAP, EventType.DOUBLE_TAP, EventType.LONG_PRESS]:
+
+                if event.type in [
+                    EventType.SINGLE_TAP,
+                    EventType.DOUBLE_TAP,
+                    EventType.LONG_PRESS,
+                ]:
                     self.hud.handle_touch(point, event.type)
-    
+                
+                elif event.type == EventType.SWIPE:
+                    print(
+                        "[DEBUG] Swipe:",
+                        (event.x, event.y),
+                        "->",
+                        (event.x2, event.y2),
+                    )
+                    self._handle_swipe(event)
+                
                 elif event.type == EventType.ALARM:
                     alarm = event.alarm
     

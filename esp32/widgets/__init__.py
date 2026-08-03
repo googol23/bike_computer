@@ -11,3 +11,4 @@ from .route_list import RouteListWidget
 from .location import LocationWidget
 from .elevation import ElevationWidget
 from .navigation_info import NavigationInfoWidget
+from .route_recorder import RouteRecorderWidget

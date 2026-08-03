@@ -9,6 +9,7 @@ class EventType:
     ALARM = 4
     BUTTON_PRESSED = 5
     CHARGING = 6
+    SWIPE = 7
 
 
 class Event:
@@ -16,6 +17,8 @@ class Event:
         "type",
         "x",
         "y",
+        "x2",
+        "y2",
         "alarm",
         "button",
         "posted_ms",
@@ -28,6 +31,8 @@ class Event:
         self.type = EventType.NONE
         self.x = 0
         self.y = 0
+        self.x2 = 0
+        self.y2 = 0
         self.alarm = None
         self.button = 0
         self.posted_ms = 0
@@ -58,6 +63,7 @@ class EventQueue:
             EventType.SINGLE_TAP,
             EventType.DOUBLE_TAP,
             EventType.LONG_PRESS,
+            EventType.SWIPE,
         ):
             return settings.TOUCH_EVENT_MAX_AGE_MS
     
@@ -133,6 +139,20 @@ class EventQueue:
             x,
             y,
         )
+
+    def post_swipe(self, x, y, x2, y2):
+        event = self._reserve()
+    
+        if event is None:
+            return False
+    
+        event.type = EventType.SWIPE
+        event.x = x
+        event.y = y
+        event.x2 = x2
+        event.y2 = y2
+    
+        return True
 
     def post_alarm(self, alarm):
         event = self._reserve()

@@ -82,25 +82,43 @@ class TouchHandler:
         self._long_press_posted = False
         self._gesture_cancelled = False
 
+    def _is_swipe(self, start, end):
+        dx = end[0] - start[0]
+        dy = end[1] - start[1]
+    
+        # Must be mostly horizontal.
+        if abs(dx) <= abs(dy):
+            return False
+    
+        return abs(dx) >= settings.SWIPE_MIN_DISTANCE_PX
+        
     def _handle_released(self, now_ms):
         if not self._is_pressed:
             return
-
+    
+        start_point = self._press_start_point
+    
         release_point = (
             self._latest_point
             if self._latest_point is not None
-            else self._press_start_point
+            else start_point
         )
-
-        should_handle_tap = (
+    
+        if (
+            not self._long_press_posted
+            and start_point is not None
+            and release_point is not None
+            and self._is_swipe(start_point, release_point)
+        ):
+            self._post_swipe(start_point, release_point)
+    
+        elif (
             not self._long_press_posted
             and not self._gesture_cancelled
             and release_point is not None
-        )
-
-        if should_handle_tap:
+        ):
             self._handle_tap(release_point, now_ms)
-
+    
         self._reset_press()
 
     def _handle_tap(self, point, now_ms):
@@ -173,6 +191,18 @@ class TouchHandler:
 
         if not posted:
             print("Could not post long-press event: queue full")
+
+    def _post_swipe(self, start, end):
+        posted = self.event_queue.post_swipe(
+            start[0],
+            start[1],
+            end[0],
+            end[1],
+        )
+    
+        if not posted:
+            print("Could not post swipe event: queue full")
+            
 
     def _moved_too_far(self, point_a, point_b):
         if point_a is None or point_b is None:

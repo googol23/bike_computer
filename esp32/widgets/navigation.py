@@ -21,6 +21,7 @@ class NavigationWidget(Widget):
     def __init__(self, name, x, y, w, h):
         super().__init__(name, x, y, w, h)
 
+        self.visible = True
         self.scale_index = 0
         self.scale = self.ROUTE_SCALES_KM[self.scale_index]
 
@@ -91,7 +92,9 @@ class NavigationWidget(Widget):
         self.load_route(route.gpx_path)    
         
     def handle_touch(self, point: tuple[int, int], event_type: EventType | None):
-
+        if not self.visible:
+            return
+                
         if self.route_list.visible:
             print("[DEBUG] Passing touch to route list")
             self.route_list.handle_touch(point, event_type)
@@ -126,8 +129,7 @@ class NavigationWidget(Widget):
                 self.dirty = True
                 self.route_list._mark_all_dirty()
                 return self.route_list.open()
-
-
+        
     def load_route(self, gpx_path):
         self.streamer = GPXStreamer(gpx_path)
         self.streamer.get_next_d_km(self.last_lat, self.last_lon, self.scale)
@@ -205,6 +207,9 @@ class NavigationWidget(Widget):
         self.dirty = True
 
     def render(self, display):
+        if not self.visible or not self.dirty:
+            return
+            
         if self.route_list.visible:
             return self.route_list.render(display)
 
