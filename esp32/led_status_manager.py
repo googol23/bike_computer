@@ -13,7 +13,7 @@ class LEDState:
 
 
 class LEDStatusManager:
-    def __init__(self, pin=48, brightness=0.2):
+    def __init__(self, pin, brightness=0.2):
         self.np = neopixel.NeoPixel(Pin(pin, Pin.OUT), 1)
         self.brightness = brightness
 

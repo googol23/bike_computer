@@ -1,10 +1,12 @@
-from .widget import Widget
-from .area import AreaWidget
-from .text import TextWidget
 from events import EventType
 
+from .area import AreaWidget
+from .text import TextWidget
+from .widget import Widget
+
+
 class TimerWidget(Widget):
-    def __init__(self, name, x, y, w, h, value=None, timer=None):
+    def __init__(self, name, x, y, w, h, value=None, timer=None, on_pause=None):
         super().__init__(name, x, y, w, h, value)
         self.values: tuple = (0, 0, 0)
 
@@ -13,6 +15,7 @@ class TimerWidget(Widget):
         self._current_ss = 0
 
         self.timer = timer if timer is not None else None
+        self.on_pause = on_pause
 
         FONT_SIZE = 8
         text_width_pxl = len(name) * FONT_SIZE + 10
@@ -24,15 +27,27 @@ class TimerWidget(Widget):
         )
 
         self.label_widget = TextWidget(
-            ("Label " + name), label_x_0, self.y, label_width_pxl, FONT_SIZE+8, name, 8
+            ("Label " + name),
+            label_x_0,
+            self.y,
+            label_width_pxl,
+            FONT_SIZE + 8,
+            name,
+            8,
         )
 
         value_y_0 = self.y + FONT_SIZE + 10
         pad_size = 50
         time_x_0 = self.x + ((self.w - pad_size * 3) // 2)
-        self.hh_widget = TextWidget(("HH " + name), time_x_0, value_y_0, pad_size, 30, padding=0)
-        self.mm_widget = TextWidget(("MM " + name), time_x_0 + pad_size, value_y_0, pad_size, 30, padding=0)
-        self.ss_widget = TextWidget(("SS " + name), time_x_0 + pad_size * 2, value_y_0, pad_size, 30, padding=0)
+        self.hh_widget = TextWidget(
+            ("HH " + name), time_x_0, value_y_0, pad_size, 30, padding=0
+        )
+        self.mm_widget = TextWidget(
+            ("MM " + name), time_x_0 + pad_size, value_y_0, pad_size, 30, padding=0
+        )
+        self.ss_widget = TextWidget(
+            ("SS " + name), time_x_0 + pad_size * 2, value_y_0, pad_size, 30, padding=0
+        )
 
         h, m, s = self.values if len(self.values) == 3 else (0, 0, 0)
         self.hh_widget.text = f"{h:02d}:"
@@ -52,6 +67,8 @@ class TimerWidget(Widget):
             if event_type == EventType.SINGLE_TAP:
                 print("Toggling timer...")
                 self.timer.toggle_pause()
+                if self.timer.is_paused() and self.on_pause is not None:
+                    self.on_pause()
 
     def update(self, values):
         if values is None or len(values) != 3:
@@ -201,7 +218,6 @@ class AlarmWidget(Widget):
         self.dirty = False
 
 
-
 class CoordinateWidget(Widget):
     def __init__(self, name, x, y, w, h, value=None):
         super().__init__(name, x, y, w, h, value)
@@ -243,4 +259,3 @@ class LocationWidget(Widget):
             return display.circle(self.x, self.y, self.w, self.color)
         if icon == "triangle down":
             return display.triangle_down(self.x, self.y, self.h, self.color)
-

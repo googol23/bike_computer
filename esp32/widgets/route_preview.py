@@ -1,10 +1,9 @@
 import math
 
-
-from .widget import Widget
-
 from gpx.route_cache import RouteCacheBinary
 from gpx.utils import rdp
+
+from .widget import Widget
 
 
 class RoutePreviewWidget(Widget):
@@ -32,11 +31,10 @@ class RoutePreviewWidget(Widget):
 
         self.route_name = None
         self.route_info = None
+        self.error_message = None
 
         # Widget-local projected route points.
-        self.preview_points: list[
-            tuple[int, int]
-        ] = []
+        self.preview_points: list[tuple[int, int]] = []
 
         self.background_color = self.BACKGROUND_COLOR
         self.text_color = self.TEXT_COLOR
@@ -48,18 +46,26 @@ class RoutePreviewWidget(Widget):
         self.route_name = route_name
         self.route_info = route_info
         self.cache_path = cache_path
-    
-        self._build_preview()
-    
+        self.error_message = None
+
+        if not self._build_preview():
+            return False
+
         self.dirty = True
+        return True
 
     def clear(self):
         self.route_name = None
         self.route_info = None
         self.cache_path = None
-    
+        self.error_message = None
+
         self.preview_points.clear()
         self.dirty = True
+
+    def show_error(self, message):
+        self.clear()
+        self.error_message = message
 
     def _get_layout(self):
         """
@@ -111,20 +117,15 @@ class RoutePreviewWidget(Widget):
     def _get_route_bounds(self):
         if self.route_info is None:
             return None
-    
+
         min_lat = self.route_info.get("min_lat")
         max_lat = self.route_info.get("max_lat")
         min_lon = self.route_info.get("min_lon")
         max_lon = self.route_info.get("max_lon")
-    
-        if (
-            min_lat is None
-            or max_lat is None
-            or min_lon is None
-            or max_lon is None
-        ):
+
+        if min_lat is None or max_lat is None or min_lon is None or max_lon is None:
             return None
-    
+
         return (
             min_lat,
             max_lat,
@@ -134,38 +135,39 @@ class RoutePreviewWidget(Widget):
 
     def _build_preview(self):
         self.preview_points.clear()
-    
+
         if not self.cache_path:
-            return
-    
+            return True
+
         route_cache = None
-    
+
         try:
-            route_cache = RouteCacheBinary(
-                self.cache_path
-            )
-    
+            route_cache = RouteCacheBinary(self.cache_path)
+
             if route_cache.n <= 0:
-                return
-    
-            self._build_preview_from_cache(
-                route_cache
-            )
-    
+                self.show_error(
+                    "Preview unavailable\nCheck route cache\nChoose another route"
+                )
+                return False
+
+            self._build_preview_from_cache(route_cache)
+
         except Exception as e:
-            print(
-                "Route preview failed:",
-                self.route_name,
-                e,
+            print("Route preview failed:", self.route_name, type(e).__name__, e)
+            self.show_error(
+                "Preview unavailable\nCheck route cache\nChoose another route"
             )
-    
+            return False
+
         finally:
             if route_cache is not None:
                 try:
                     route_cache.close()
                 except Exception:
                     pass
-                    
+
+        return True
+
     def _build_preview_from_cache(self, rcb: RouteCacheBinary):
         """
         Read the complete cached route, project it into the preview
@@ -201,22 +203,16 @@ class RoutePreviewWidget(Widget):
         lat_range = max_lat - min_lat
         lon_range = max_lon - min_lon
 
-        center_lat = (
-            min_lat + max_lat
-        ) * 0.5
+        center_lat = (min_lat + max_lat) * 0.5
 
         # Longitude degrees become physically narrower toward the poles.
-        lon_factor = math.cos(
-            math.radians(center_lat)
-        )
+        lon_factor = math.cos(math.radians(center_lat))
 
         # Avoid collapse extremely close to the poles.
         if lon_factor < 0.01:
             lon_factor = 0.01
 
-        corrected_lon_range = (
-            lon_range * lon_factor
-        )
+        corrected_lon_range = lon_range * lon_factor
 
         if lat_range <= 0:
             lat_range = 1e-9
@@ -224,28 +220,18 @@ class RoutePreviewWidget(Widget):
         if corrected_lon_range <= 0:
             corrected_lon_range = 1e-9
 
-        scale_x = (
-            preview_w - 1
-        ) / corrected_lon_range
+        scale_x = (preview_w - 1) / corrected_lon_range
 
-        scale_y = (
-            preview_h - 1
-        ) / lat_range
+        scale_y = (preview_h - 1) / lat_range
 
         scale = min(scale_x, scale_y)
 
         route_w = corrected_lon_range * scale
         route_h = lat_range * scale
 
-        offset_x = (
-            preview_x
-            + (preview_w - route_w) * 0.5
-        )
+        offset_x = preview_x + (preview_w - route_w) * 0.5
 
-        offset_y = (
-            preview_y
-            + (preview_h - route_h) * 0.5
-        )
+        offset_y = preview_y + (preview_h - route_h) * 0.5
 
         projected = []
 
@@ -255,18 +241,9 @@ class RoutePreviewWidget(Widget):
             lat = lat_i / 1e7
             lon = lon_i / 1e7
 
-            x = (
-                offset_x
-                + (lon - min_lon)
-                * lon_factor
-                * scale
-            )
+            x = offset_x + (lon - min_lon) * lon_factor * scale
 
-            y = (
-                offset_y
-                + (max_lat - lat)
-                * scale
-            )
+            y = offset_y + (max_lat - lat) * scale
 
             projected.append(
                 (
@@ -299,9 +276,7 @@ class RoutePreviewWidget(Widget):
             distance_m = self.route_info.get("distance_m")
 
             if distance_m is not None:
-                distance_km = (
-                    distance_m / 1000.0
-                )
+                distance_km = distance_m / 1000.0
 
         if distance_km is None:
             return "--"
@@ -326,6 +301,19 @@ class RoutePreviewWidget(Widget):
         return f"{int(round(elevation_gain))} m"
 
     def _render_info(self, display, x, y, w, h):
+        if self.error_message is not None:
+            display.text(
+                self.x + x,
+                self.y + y,
+                w,
+                h,
+                self.error_message,
+                self.text_color,
+                bg=self.background_color,
+                font_size=self.INFO_FONT_SIZE,
+            )
+            return
+
         if self.route_name is None:
             display.text(
                 self.x + x,
@@ -378,7 +366,7 @@ class RoutePreviewWidget(Widget):
         if len(self.preview_points) < 2:
             return
 
-        for i in range(1,len(self.preview_points)):
+        for i in range(1, len(self.preview_points)):
             x1, y1 = self.preview_points[i - 1]
             x2, y2 = self.preview_points[i]
 

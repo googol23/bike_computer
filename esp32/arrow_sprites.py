@@ -1,8 +1,4 @@
-
-import framebuf
-
 ARROW_SIZE = 128
-ARROW_COUNT = 8
 
 SIGN_TO_FILE = {
     0: "up",
@@ -16,10 +12,12 @@ SIGN_TO_FILE = {
     -7: "keep_left",
 }
 
+
 class ArrowSprites:
     def __init__(self, display, sign, w=128, h=128):
-        path = f"nav_icons/{SIGN_TO_FILE[sign]}.rle"
-        print(path)
+        if sign not in SIGN_TO_FILE:
+            raise ValueError("Unsupported navigation sign: {}".format(sign))
+        path = "nav_icons/{}.rle".format(SIGN_TO_FILE[sign])
         self.display = display
         self.w = w
         self.h = h
@@ -35,24 +33,37 @@ class ArrowSprites:
         i = 0
         j = 0
 
+        if len(self.data) % 4:
+            raise ValueError("Incomplete arrow sprite data")
+
         while i < len(self.data):
-            count = int.from_bytes(self.data[i:i+2], "little")
-            value = int.from_bytes(self.data[i+2:i+4], "little")
+            count = int.from_bytes(self.data[i : i + 2], "little")
+            value = int.from_bytes(self.data[i + 2 : i + 4], "little")
             i += 4
+            if j + count * 2 > len(self.pixels):
+                raise ValueError("Arrow sprite exceeds its dimensions")
 
             for _ in range(count):
                 self.pixels[j] = value & 0xFF
-                self.pixels[j+1] = value >> 8
+                self.pixels[j + 1] = value >> 8
                 j += 2
+        if j != len(self.pixels):
+            raise ValueError("Incomplete arrow sprite pixels")
 
     def blit(self, x, y):
-        w = self.w
+        x0 = max(0, x)
+        y0 = max(0, y)
+        x1 = min(self.display.w, x + self.w)
+        y1 = min(self.display.h, y + self.h)
+        if x0 >= x1 or y0 >= y1:
+            return
 
-        for row in range(self.h):
-            src = row * w * 2
-            dst = ((y + row) * self.display.w + x) * 2
+        row_bytes = (x1 - x0) * 2
+        for dst_y in range(y0, y1):
+            src = ((dst_y - y) * self.w + x0 - x) * 2
+            dst = (dst_y * self.display.w + x0) * 2
+            self.display.buffer[dst : dst + row_bytes] = self.pixels[
+                src : src + row_bytes
+            ]
 
-            self.display.buffer[dst:dst + w * 2] = \
-                self.pixels[src:src + w * 2]
-
-        self.display._mark_dirty(x, y, self.w, self.h)
+        self.display._mark_dirty(x0, y0, x1 - x0, y1 - y0)

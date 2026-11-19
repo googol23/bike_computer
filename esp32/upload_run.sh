@@ -73,6 +73,7 @@ upload arial48.py
 # Data
 upload_dir routes
 upload_dir nav_icons
+upload arrow_sprites.py
 
 # Main app
 upload main.py
