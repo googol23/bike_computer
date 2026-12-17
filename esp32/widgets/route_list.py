@@ -34,19 +34,20 @@ class RouteListWidget(Widget):
         self.background_color = 0x0000
         self.text_color = 0xFFFF
 
-        self.font_size = 30
+        self.font_size = 16
         self.padding = 5
-        self.row_height = self.font_size + 2 * self.padding
+        self.row_height = 56
 
-        buttom_w = 16
-        buttom_h = 32
+        buttom_w = (self.w - 5 * self.padding) // 4
+        buttom_h = 56
+        controls_y = self.y + self.h - self.padding - buttom_h
 
         # Split the widget into list and preview panels.
         self.list_panel_w = (self.w - 3 * self.padding) // 2
 
         self.list_panel_x = self.x + self.padding
-        self.list_panel_y = self.y + 2 * self.padding + buttom_h
-        self.list_panel_h = self.h - 2 * buttom_h - 4 * self.padding
+        self.list_panel_y = self.y + 26
+        self.list_panel_h = controls_y - self.list_panel_y - self.padding
 
         preview_panel_x = self.x + 2 * self.padding + self.list_panel_w
 
@@ -54,7 +55,7 @@ class RouteListWidget(Widget):
 
         preview_panel_w = self.w - self.list_panel_w - 3 * self.padding
 
-        preview_panel_h = self.h
+        preview_panel_h = controls_y - preview_panel_y - self.padding
 
         self.route_preview = RoutePreviewWidget(
             "Route preview",
@@ -64,63 +65,63 @@ class RouteListWidget(Widget):
             preview_panel_h,
         )
 
-        self.reload_routes()
+        self.routes_loaded = False
         self.dirty = True
 
         self.button_prev = Buttom(
             "ButtonPrevious",
             self.x + self.padding,
-            self.y + self.h - self.padding - buttom_h,
+            controls_y,
             buttom_w,
             buttom_h,
             on_push=self.previous_page,
-            text="<",
-            font_size=8,
+            text="Prev",
+            color=0x4208,
             text_padding=0,
         )
 
         self.button_next = Buttom(
             "ButtonNext",
-            self.list_panel_x + self.list_panel_w - buttom_w,
-            self.y + self.h - self.padding - buttom_h,
+            self.x + 2 * self.padding + buttom_w,
+            controls_y,
             buttom_w,
             buttom_h,
             on_push=self.next_page,
-            text=">",
-            font_size=8,
+            text="Next",
+            color=0x4208,
             text_padding=0,
         )
 
         self.button_load = Buttom(
             "ButtomLoadRoute",
-            preview_panel_x + preview_panel_w - buttom_w - self.padding,
-            self.y + self.h - self.padding - buttom_h,
+            self.x + 3 * self.padding + 2 * buttom_w,
+            controls_y,
             buttom_w,
             buttom_h,
             on_push=self.load_selected_route,
             text="Go",
-            font_size=8,
+            color=0x4208,
             text_padding=0,
         )
 
         self.button_exit = Buttom(
             "ButtomExit",
-            self.x + self.padding,
-            self.y + self.padding,
+            self.x + 4 * self.padding + 3 * buttom_w,
+            controls_y,
             buttom_w,
             buttom_h,
             on_push=self.close,
-            text="X",
-            font_size=8,
+            text="Back",
+            color=0x4208,
             text_padding=0,
         )
 
         self.page_index = TextWidget(
             "PageIndex",
-            self.x + self.padding + buttom_w,
-            self.y + self.h - self.padding - buttom_h,
-            self.button_next.x - (self.x + self.padding + buttom_w),
-            buttom_h,
+            self.list_panel_x,
+            self.y,
+            self.list_panel_w,
+            26,
             f"{self.current_page + 1}/{self.page_count()}",
             font_size=16,
             align="center",
@@ -136,14 +137,7 @@ class RouteListWidget(Widget):
         ]
 
     def routes_per_page(self):
-        button_area_height = self.button_prev.h + 2 * self.padding
-
-        available_height = self.list_panel_h - button_area_height - self.padding
-
-        return max(
-            1,
-            available_height // self.row_height,
-        )
+        return max(1, self.list_panel_h // self.row_height)
 
     def page_count(self):
         rows = self.routes_per_page()
@@ -216,36 +210,24 @@ class RouteListWidget(Widget):
 
         self.selected_index = index
 
+    def touch_target(self, point):
+        if not self.visible or not self.contains_point(point):
+            return None
+        button = super().touch_target(point)
+        if button is not None:
+            return button
+        index = self.get_item_at_point(point)
+        return self.routes[index] if index is not None else None
+
     def handle_touch(self, point, event_type):
-        if not self.visible:
+        if event_type != EventType.SINGLE_TAP:
             return
-
-        # Paging buttons have priority.
-        self.button_prev.handle_touch(point, event_type)
-        self.button_next.handle_touch(point, event_type)
-        self.button_load.handle_touch(point, event_type)
-        self.button_exit.handle_touch(point, event_type)
-
-        if event_type == EventType.SINGLE_TAP:
-            selected_index = self.get_item_at_point(point)
-
-            if selected_index is None:
-                return
-
-            route_name = self.routes[selected_index].name
-
-            print(
-                "RouteListWidget: selected route",
-                selected_index,
-                route_name,
-            )
-
-            self.select_route(selected_index)
-
+        target = self.touch_target(point)
+        if isinstance(target, Buttom):
+            target.handle_touch(point, event_type)
+        elif target is not None:
+            self.select_route(self.get_item_at_point(point))
             self._mark_all_dirty()
-        elif event_type == EventType.LONG_PRESS:
-            if self.route_preview.contains_point(point):
-                self.load_selected_route()
 
     def load_selected_route(self):
         if self.selected_index is None:
@@ -323,7 +305,7 @@ class RouteListWidget(Widget):
         self.routes = []
 
         try:
-            filenames = os.listdir("routes")
+            filenames = os.listdir(self.routes_folder)
         except Exception as e:
             print("Failed to list routes:", e)
             self.routes_loaded = True
@@ -337,7 +319,7 @@ class RouteListWidget(Widget):
 
             route = RouteEntry(
                 name=route_name,
-                gpx_path="/routes/" + filename,
+                gpx_path=self.routes_folder + "/" + filename,
                 cache_path="/cache/routes/" + route_name + ".bin",
             )
 
@@ -362,7 +344,7 @@ class RouteListWidget(Widget):
             self.load_routes()
 
         self.visible = True
-
+        self.page_index.set_text(f"{self.current_page + 1}/{max(1, self.page_count())}")
         self._mark_all_dirty()
 
     def refresh_routes(self):
@@ -388,13 +370,11 @@ class RouteListWidget(Widget):
         if not self.visible or not self.dirty:
             return
 
-        display.fill_rect(
-            self.x,
-            self.y,
-            self.w,
-            self.h,
-            self.background_color,
-        )
+        display.fill_rect(self.x, self.y, self.w, self.h, self.background_color)
+        # A panel clear invalidates its children, not just the changed row.
+        self._mark_all_dirty()
+        self.button_load.enabled = self.selected_index is not None
+        self.button_prev.enabled = self.button_next.enabled = self.page_count() > 1
 
         route_count = len(self.routes)
 
@@ -449,6 +429,16 @@ class RouteListWidget(Widget):
             start_index,
             end_index,
         ):
+            row_color = (
+                0x4208 if index == self.selected_index else self.background_color
+            )
+            display.fill_rect(
+                self.list_panel_x,
+                y,
+                self.list_panel_w - 2 * self.padding,
+                self.row_height - 2,
+                row_color,
+            )
             display.text(
                 self.x + self.padding,
                 y,
@@ -456,7 +446,7 @@ class RouteListWidget(Widget):
                 self.row_height,
                 self.routes[index].name,
                 self.text_color,
-                bg=self.background_color,
+                bg=row_color,
                 font_size=self.font_size,
             )
 

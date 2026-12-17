@@ -1,9 +1,12 @@
-from .widget import Widget
 from .area import AreaWidget
 from .text import TextWidget
+from .widget import Widget
+
 
 class ValueWidget(Widget):
-    def __init__(self, name, x, y, w, h, value=0, label=None, units=None):
+    def __init__(
+        self, name, x, y, w, h, value=0, label=None, units=None, value_font_size=30
+    ):
         super().__init__(name, x, y, w, h, value)
 
         self._last_value = value
@@ -38,11 +41,11 @@ class ValueWidget(Widget):
             label_x_0,
             self.y,
             label_width_pxl,
-            label_font_size+8,
+            label_font_size + 8,
             self.label,
             font_size=8,
             padding=2,
-            align='center'
+            align="center",
         )
 
         self.value_widget = TextWidget(
@@ -52,9 +55,8 @@ class ValueWidget(Widget):
             value_width_pxl,
             values_h,
             f"{self._last_value:.2f}",
-            font_size=30,
+            font_size=value_font_size,
             padding=0,
-            
         )
 
         self.units_widget = TextWidget(
@@ -66,7 +68,7 @@ class ValueWidget(Widget):
             self.units,
             font_size=8,
             padding=0,
-            align='center'
+            align="center",
         )
 
         self.widgets = [

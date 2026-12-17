@@ -41,6 +41,7 @@ class ButtomBar(Widget):
         if self.n_buttoms == 0:
             return
 
+        self._mark_all_dirty()
         if self.layout == "horizontal":
             buttom_w = (self.w - (self.n_buttoms + 1) * self.padding) // self.n_buttoms
 

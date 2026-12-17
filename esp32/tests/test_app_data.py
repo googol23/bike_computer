@@ -12,11 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-# The app imports the hardware-backed HUD, but these tests only exercise data flow.
-with patch.dict(
-    sys.modules, {"hud": types.ModuleType("hud"), "mem": types.ModuleType("mem")}
-):
-    sys.modules["hud"].Hud = type("Hud", (), {})
+with patch.dict(sys.modules, {"mem": types.ModuleType("mem")}):
     import app as app_module
 
     AppManager = app_module.AppManager
@@ -171,37 +167,31 @@ class AppDataTests(unittest.TestCase):
         self.assertIn("gnss_sim_loop", asyncio.run(check("gpx_sim")))
         self.assertEqual(asyncio.run(check("invalid")), [])
 
-    def test_swipe_switches_panels_but_not_behind_route_list(self):
-        class Panel:
-            def __init__(self, visible):
-                self.visible = visible
-                self.route_list = SimpleNamespace(visible=False)
+    def test_ride_button_and_route_modal_do_not_leak_taps(self):
+        with patch.object(app_module.time, "ticks_ms", return_value=0, create=True):
+            app = AppManager(None, None, None, [])
+        widgets = app.hud.widgets
+        ride = widgets["RIDE"]
+        routes = widgets["ROUTES"]
+        nav = widgets["NAVIGATION"]
+        recorder = widgets["ROUTE_RECORDER"]
 
-            def contains_point(self, point):
-                return 0 <= point[0] < 320 and 125 <= point[1] < 450
+        def tap(button):
+            point = (button.x + 2, button.y + 2)
+            for sample in (point, point, None, None):
+                app.touch_handler.update(sample)
 
-            def open(self):
-                self.visible = True
-
-            def close(self):
-                self.visible = False
-
-        nav = Panel(True)
-        recorder = Panel(False)
-        self.app.hud.widgets.update(NAVIGATION=nav, ROUTE_RECORDER=recorder)
-        left = SimpleNamespace(x=200, y=200, x2=70, y2=210)
-        right = SimpleNamespace(x=70, y=200, x2=200, y2=210)
-        nav.route_list.visible = True
-        self.app._handle_swipe(left)
-        self.assertTrue(nav.visible)
-        self.assertFalse(recorder.visible)
-        nav.route_list.visible = False
-        self.app._handle_swipe(left)
-        self.assertFalse(nav.visible)
+        tap(ride)
         self.assertTrue(recorder.visible)
-        self.app._handle_swipe(right)
-        self.assertTrue(nav.visible)
+        self.assertFalse(nav.visible)
+        tap(routes)
+        self.assertTrue(nav.route_list.visible)
+        tap(ride)
         self.assertFalse(recorder.visible)
+        tap(nav.route_list.button_exit)
+        self.assertIsNone(app.hud.modal)
+        tap(ride)
+        self.assertTrue(recorder.visible)
 
     def test_simulation_yields_and_never_records(self):
         app = self.app

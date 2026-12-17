@@ -5,7 +5,7 @@ import mem
 import settings
 import timer
 from alarms import Alarm, AlarmsManager
-from events import Event, EventQueue, EventType
+from events import EventQueue, EventType
 from gpx.route_recorder import RouteRecorder
 from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m
@@ -19,6 +19,7 @@ from widgets import (
     TimerWidget,
     ValueWidget,
 )
+from widgets.buttom import Buttom
 
 TFT_WIDTH = 320
 TFT_HEIGHT = 480
@@ -51,8 +52,6 @@ class AppManager:
         self.sensors = sensors
 
         self.event_queue = EventQueue(size=10)
-
-        self.touch_handler = TouchHandler(self.event_queue)
 
         # Alarms/Remainders
         self.alarms_manager = AlarmsManager(
@@ -94,16 +93,17 @@ class AppManager:
 
         alarm_panel_height = pad_height // 2
         alarm_panel_y = TFT_HEIGHT - margin - alarm_panel_height
+        controls_y = alarm_panel_y - 61
+        self.touch_handler = TouchHandler(self.hud.touch_target, self._tap)
 
         # TIMER
-        n_panels = 2
-        pad_width = int(0.50 * TFT_WIDTH)
+        pad_width = (TFT_WIDTH - 3 * margin) // 2
 
         self.hud.add_widget(
             TimerWidget(
                 "TIMER",
                 margin,
-                margin,
+                85,
                 pad_width,
                 pad_height,
                 timer=self.timer,
@@ -115,30 +115,14 @@ class AppManager:
         self.hud.add_widget(
             ValueWidget(
                 "SPEED",
-                2 * margin + pad_width,
                 margin,
-                TFT_WIDTH - 3 * margin - pad_width,
-                pad_height,
+                margin,
+                TFT_WIDTH - 2 * margin,
+                75,
                 0,
                 "SPEED",
                 "km/h",
-            )
-        )
-
-        # AVG. SPEED
-        n_panels = 2
-        pad_width = (TFT_WIDTH - (n_panels + 1) * margin) // n_panels
-
-        self.hud.add_widget(
-            ValueWidget(
-                "AVG. SPEED",
-                margin,
-                pad_height + 2 * margin,
-                pad_width,
-                pad_height,
-                0,
-                "AVG. SPEED",
-                "km/h",
+                value_font_size=48,
             )
         )
 
@@ -147,7 +131,7 @@ class AppManager:
             ValueWidget(
                 "DISTANCE",
                 2 * margin + pad_width,
-                pad_height + 2 * margin,
+                85,
                 pad_width,
                 pad_height,
                 0,
@@ -159,11 +143,10 @@ class AppManager:
         self.hud.widgets["DISTANCE"].set_formater(distance_formater)
 
         # NAVIGATION
-        navigation_y = 2 * pad_height + 3 * margin
+        navigation_y = 174
         navigation_width = TFT_WIDTH - 2 * margin
 
-        # Stop above the alarm status panel.
-        navigation_height = alarm_panel_y - margin - navigation_y
+        navigation_height = controls_y - margin - navigation_y
 
         self.hud.add_widget(
             NavigationWidget(
@@ -189,6 +172,31 @@ class AppManager:
         )
         self.hud.widgets["ROUTE_RECORDER"].close()
 
+        self.hud.add_widget(
+            Buttom(
+                "ROUTES",
+                margin,
+                controls_y,
+                pad_width,
+                56,
+                on_push=self._open_routes,
+                color=0x4208,
+                text="Routes",
+            )
+        )
+        self.hud.add_widget(
+            Buttom(
+                "RIDE",
+                2 * margin + pad_width,
+                controls_y,
+                pad_width,
+                56,
+                on_push=self._toggle_ride_panel,
+                color=0x4208,
+                text="Ride",
+            )
+        )
+
         # ALARM STATUS PANEL
         self.hud.add_widget(
             AlarmWidget(
@@ -203,34 +211,32 @@ class AppManager:
 
         self.dirty = True
 
-    def _show_navigation(self):
-        self.hud.widgets["ROUTE_RECORDER"].close()
-        self.hud.widgets["NAVIGATION"].open()
-
-    def _show_route_recorder(self):
-        self.hud.widgets["NAVIGATION"].close()
-        self.hud.widgets["ROUTE_RECORDER"].open()
-
-    def _handle_swipe(self, event):
-        start = (event.x, event.y)
-
+    def _open_routes(self):
+        self._show_ride_panel(False)
         navigation = self.hud.widgets["NAVIGATION"]
+        navigation.open_routes()
+        self.hud.modal = navigation
+
+    def _show_ride_panel(self, show):
         recorder = self.hud.widgets["ROUTE_RECORDER"]
+        navigation = self.hud.widgets["NAVIGATION"]
+        ride = self.hud.widgets["RIDE"]
+        if show:
+            navigation.close()
+            recorder.open()
+        elif recorder.visible:
+            recorder.close()
+            navigation.open()
+        ride.text.set_text("Dashboard" if show else "Ride")
+        ride.dirty = True
 
-        if not navigation.contains_point(start):
-            return
+    def _toggle_ride_panel(self):
+        self._show_ride_panel(not self.hud.widgets["ROUTE_RECORDER"].visible)
 
-        # The route list is modal; a swipe must not switch the screen behind it.
-        if navigation.visible and navigation.route_list.visible:
-            return
-
-        dx = event.x2 - event.x
-
-        if navigation.visible and dx < 0:
-            self._show_route_recorder()
-
-        elif recorder.visible and dx > 0:
-            self._show_navigation()
+    def _tap(self, point):
+        self.hud.tap(point)
+        if self.hud.modal is not None and not self.hud.modal.route_list.visible:
+            self.hud.modal = None
 
     def _clear_position_anchor(self):
         self._last_lat = None
@@ -269,7 +275,7 @@ class AppManager:
 
         # self.hud.widgets["LOC"].update((self._last_lat, self._last_lon))
         self.hud.widgets["SPEED"].update((self._last_vel,))
-        self.hud.widgets["AVG. SPEED"].update((self._avg_vel,))
+
         self.hud.widgets["DISTANCE"].update((self._total_distance,))
         self.hud.widgets["NAVIGATION"].update(
             (
@@ -379,25 +385,7 @@ class AppManager:
                 continue
 
             try:
-                point = (event.x, event.y)
-
-                if event.type in [
-                    EventType.SINGLE_TAP,
-                    EventType.DOUBLE_TAP,
-                    EventType.LONG_PRESS,
-                ]:
-                    self.hud.handle_touch(point, event.type)
-
-                elif event.type == EventType.SWIPE:
-                    print(
-                        "[DEBUG] Swipe:",
-                        (event.x, event.y),
-                        "->",
-                        (event.x2, event.y2),
-                    )
-                    self._handle_swipe(event)
-
-                elif event.type == EventType.ALARM:
+                if event.type == EventType.ALARM:
                     alarm = event.alarm
 
                     if alarm is not None:

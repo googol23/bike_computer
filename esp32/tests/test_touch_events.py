@@ -1,4 +1,4 @@
-"""Touch/event queue integration checks using a deterministic millisecond clock."""
+"""Host checks for touch debounce, target ownership, and event queue expiry."""
 
 import sys
 import unittest
@@ -8,99 +8,58 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import events
-import touch_handler
-from events import EventQueue, EventType
+from events import EventQueue
 from touch_handler import TouchHandler
 
 
-class Clock:
-    def __init__(self):
-        self.ms = 0
-
-    def ticks_ms(self):
-        return self.ms
-
-    @staticmethod
-    def ticks_diff(a, b):
-        return a - b
-
-
-class TouchEventTests(unittest.TestCase):
+class TouchTests(unittest.TestCase):
     def setUp(self):
-        self.clock = Clock()
-        self.patches = [
-            patch.object(module.time, "ticks_ms", self.clock.ticks_ms, create=True)
-            for module in (events, touch_handler)
-        ] + [
-            patch.object(module.time, "ticks_diff", self.clock.ticks_diff, create=True)
-            for module in (events, touch_handler)
-        ]
-        for item in self.patches:
-            item.start()
-            self.addCleanup(item.stop)
-        self.queue = EventQueue(size=10)
-        self.touch = TouchHandler(self.queue)
-
-    def advance(self, ms):
-        self.clock.ms += ms
-
-    def test_single_double_long_swipe_and_stale_event(self):
-        self.touch.update((30, 40))
-        self.touch.update(None)
-        self.advance(210)
-        self.touch.update(None)
-        single = self.queue.get()
-        self.assertEqual(
-            (single.type, single.x, single.y), (EventType.SINGLE_TAP, 30, 40)
+        self.left = object()
+        self.right = object()
+        self.taps = []
+        self.touch = TouchHandler(
+            lambda p: self.left if p[0] < 50 else self.right, self.taps.append
         )
-        self.queue.release(single)
 
-        self.touch.update((30, 40))
-        self.touch.update(None)
-        self.advance(60)
-        self.touch.update((32, 40))
-        self.touch.update(None)
-        double = self.queue.get()
-        self.assertEqual(double.type, EventType.DOUBLE_TAP)
-        self.queue.release(double)
+    def samples(self, *points):
+        for point in points:
+            self.touch.update(point)
 
-        self.touch.update((40, 50))
-        self.advance(810)
-        self.touch.update((40, 50))
-        self.touch.update(None)
-        long_press = self.queue.get()
-        self.assertEqual(long_press.type, EventType.LONG_PRESS)
-        self.queue.release(long_press)
-        self.assertTrue(self.queue.empty())
+    def test_press_and_release_bounce_produce_one_immediate_tap(self):
+        p = (30, 40)
+        self.samples(p, p, None, p, p, None)
+        self.assertEqual(self.taps, [])
+        self.samples(None)
+        self.assertEqual(self.taps, [p])
+        self.samples(None, None, p, p, None, None)
+        self.assertEqual(self.taps, [p, p])
 
-        self.touch.update((150, 100))
-        self.touch.update((20, 110))
-        self.touch.update(None)
-        swipe = self.queue.get()
-        self.assertEqual(
-            (swipe.type, swipe.x, swipe.y, swipe.x2, swipe.y2),
-            (EventType.SWIPE, 150, 100, 20, 110),
+    def test_single_sample_drag_off_and_invalid_contact_do_not_activate(self):
+        p = (30, 40)
+        q = (70, 40)
+        self.samples(
+            p, None, None, p, p, q, p, None, None, p, p, False, p, p, None, None
         )
-        self.queue.release(swipe)
+        self.assertEqual(self.taps, [])
 
-        self.queue.post_single_tap(1, 1)
-        self.advance(501)
-        self.assertIsNone(self.queue.get())
-        self.assertTrue(self.queue.empty())
+    def test_replaced_target_cannot_receive_an_old_press(self):
+        p = (30, 40)
+        self.samples(p, p, None)
+        self.left = object()
+        self.samples(None)
+        self.assertEqual(self.taps, [])
 
-    def test_gesture_movement_and_queue_capacity(self):
-        self.touch.update((20, 20))
-        self.touch.update((40, 60))  # Too far for a tap, not horizontal swipe.
-        self.touch.update(None)
-        self.advance(210)
-        self.touch.update(None)
-        self.assertTrue(self.queue.empty())
+    def test_stale_event_and_queue_capacity(self):
         queue = EventQueue(size=1)
-        self.assertTrue(queue.post_single_tap(1, 1))
-        self.assertFalse(queue.post_single_tap(2, 2))
-        event = queue.get()
-        self.assertEqual((event.x, event.y), (1, 1))
-        queue.release(event)
+        with (
+            patch.object(events.time, "ticks_ms", return_value=0, create=True) as clock,
+            patch.object(events.time, "ticks_diff", lambda a, b: a - b, create=True),
+        ):
+            self.assertTrue(queue.post_single_tap(1, 1))
+            self.assertFalse(queue.post_single_tap(2, 2))
+            clock.return_value = 501
+            self.assertIsNone(queue.get())
+            self.assertTrue(queue.empty())
 
 
 if __name__ == "__main__":

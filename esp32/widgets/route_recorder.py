@@ -24,7 +24,7 @@ class RouteRecorderWidget(Widget):
         self.row_height = self.font_size + 2 * self.padding
 
         # Control panel
-        control_panel_h = 60
+        control_panel_h = 66
         control_panel_w = self.w
         control_panel_y = self.y + self.h - control_panel_h
 

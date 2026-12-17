@@ -1,15 +1,18 @@
-from machine import Pin, SPI
 import config
+from machine import Pin
+
+
+def _median(a, b, c):
+    return a + b + c - min(a, b, c) - max(a, b, c)
 
 
 class XPT2046:
-
     CMD_X = 0xD0
     CMD_Y = 0x90
 
     def __init__(
         self,
-        spi:SPI,
+        spi,
         width=320,
         height=480,
         cs_pin=None,
@@ -18,90 +21,85 @@ class XPT2046:
         invert_x=False,
         invert_y=False,
     ):
-
         self.spi = spi
-
         self.cs = Pin(cs_pin, Pin.OUT, value=1)
         self.irq = Pin(irq_pin, Pin.IN, Pin.PULL_UP)
-
-        # Initialize the XPT2046 and leave PENIRQ enabled.
-        self._read(self.CMD_X)
-        self._read(self.CMD_Y)
-
+        self._tx = bytearray(3)
+        self._rx = bytearray(3)
         self.width = width
         self.height = height
-
         self.swap_xy = swap_xy
         self.invert_x = invert_x
         self.invert_y = invert_y
+        self.set_calibration(*config.TOUCH_RAW_BOUNDS)
 
-        # Default calibration values
-        self.raw_x_min = 200
-        self.raw_x_max = 3800
-        self.raw_y_min = 200
-        self.raw_y_max = 3800
+        self._prepare_spi()
+        self._read(self.CMD_X)  # Leave PENIRQ enabled.
+        self._read(self.CMD_Y)
 
     def _prepare_spi(self):
-        self.spi.init(
-            baudrate=config.TOUCH_SPI_BAUDRATE,
-            polarity=0,
-            phase=0,
-        )
+        self.spi.init(baudrate=config.TOUCH_SPI_BAUDRATE, polarity=0, phase=0)
 
     def _read(self, cmd):
-        self._prepare_spi()
-        
+        self._tx[0] = cmd
         self.cs.off()
-        
-        tx = bytearray([cmd, 0x00, 0x00])
-        rx = bytearray(3)
-        
-        self.spi.write_readinto(tx, rx)
-        
-        self.cs.on()
-        
-        return ((rx[1] << 8) | rx[2]) >> 3
+        try:
+            self.spi.write_readinto(self._tx, self._rx)
+        finally:
+            self.cs.on()
+        return ((self._rx[1] << 8) | self._rx[2]) >> 3
 
     def touched(self):
-        # print(self.irq.value())
-        return self.irq is None or self.irq.value() == 0
+        return self.irq.value() == 0
 
     def get_raw(self):
         if not self.touched():
             return None
+        self._prepare_spi()
+        x1 = self._read(self.CMD_X)
+        y1 = self._read(self.CMD_Y)
+        x2 = self._read(self.CMD_X)
+        y2 = self._read(self.CMD_Y)
+        x3 = self._read(self.CMD_X)
+        y3 = self._read(self.CMD_Y)
+        if not self.touched():
+            # Contact ended during sampling; this is not a valid new point.
+            return False
+        return _median(x1, x2, x3), _median(y1, y2, y3)
 
-        return (
-            self._read(self.CMD_X),
-            self._read(self.CMD_Y),
-        )
+    @staticmethod
+    def _scale(value, low, high, size):
+        return max(0, min(size - 1, (value - low) * (size - 1) // (high - low)))
 
     def get_point(self):
         raw = self.get_raw()
-
-        if raw is None:
-            return None
+        if raw is None or raw is False:
+            return raw
 
         x, y = raw
-
-        x = (x - self.raw_x_min) * self.width // (self.raw_x_max - self.raw_x_min)
-        y = (y - self.raw_y_min) * self.height // (self.raw_y_max - self.raw_y_min)
-
-        x = max(0, min(self.width - 1, x))
-        y = max(0, min(self.height - 1, y))
+        margin = config.TOUCH_RAW_EDGE_MARGIN
+        if not (
+            self.raw_x_min - margin <= x <= self.raw_x_max + margin
+            and self.raw_y_min - margin <= y <= self.raw_y_max + margin
+        ):
+            return False  # Pen down, but this sample cannot activate a control.
 
         if self.swap_xy:
-            x, y = y, x
-
+            x, y = (
+                self._scale(y, self.raw_y_min, self.raw_y_max, self.width),
+                self._scale(x, self.raw_x_min, self.raw_x_max, self.height),
+            )
+        else:
+            x = self._scale(x, self.raw_x_min, self.raw_x_max, self.width)
+            y = self._scale(y, self.raw_y_min, self.raw_y_max, self.height)
         if self.invert_x:
             x = self.width - 1 - x
-
         if self.invert_y:
             y = self.height - 1 - y
-
-        return (x, y)
+        return x, y
 
     def set_calibration(self, xmin, xmax, ymin, ymax):
-        self.raw_x_min = xmin
-        self.raw_x_max = xmax
-        self.raw_y_min = ymin
-        self.raw_y_max = ymax
+        if not (0 <= xmin < xmax <= 4095 and 0 <= ymin < ymax <= 4095):
+            raise ValueError("Invalid XPT2046 calibration bounds")
+        self.raw_x_min, self.raw_x_max = xmin, xmax
+        self.raw_y_min, self.raw_y_max = ymin, ymax

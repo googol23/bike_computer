@@ -1,20 +1,20 @@
 import asyncio
+import time
 
-import config
 import bq25185
-import htu21
+import config
 import gnss
+import htu21
 from app import TFT_HEIGHT, TFT_WIDTH, AppManager
 from led_status_manager import LEDState, LEDStatusManager
+
+# from dummy_display import SimulatedDisplay
+from machine import I2C, SPI, Pin
+
 # from st7796 import ST7796DisplayPSRAM
 from st7796_psram import ST7796DisplayPSRAM
-
 from xpt2046 import XPT2046
-# from dummy_display import SimulatedDisplay
 
-from machine import Pin, I2C, SPI
-
-import time
 
 async def main():
 
@@ -34,18 +34,18 @@ async def main():
     Pin(config.DISPLAY_PIN_CS, Pin.OUT, value=1)
     Pin(config.TOUCH_PIN_CS, Pin.OUT, value=1)
     Pin(config.SD_PIN_CS, Pin.OUT, value=1)
-    
+
     # Shared SPI bus for Display, SDCard reader, display touch controls
     shared_spi = SPI(
         config.SPI_BUS_ID,
-        baudrate = config.SPI_BAUDRATE,
-        polarity = config.SPI_POLAROTY,
-        phase = config.SPI_PHASE,
-        sck = Pin(config.SPI_BUS_SCK),
-        mosi = Pin(config.SPI_BUS_MOSI),
-        miso = Pin(config.SPI_BUS_MISO),
+        baudrate=config.SPI_BAUDRATE,
+        polarity=config.SPI_POLAROTY,
+        phase=config.SPI_PHASE,
+        sck=Pin(config.SPI_BUS_SCK),
+        mosi=Pin(config.SPI_BUS_MOSI),
+        miso=Pin(config.SPI_BUS_MISO),
     )
-    
+
     # --- Display init ---
     display = ST7796DisplayPSRAM(TFT_WIDTH, TFT_HEIGHT, shared_spi)
     display.clear(0xFFFFFF)
@@ -54,20 +54,26 @@ async def main():
 
     # --- Touch screen init ---
     touch = XPT2046(
-        spi = shared_spi,
-        width = TFT_WIDTH,
-        height = TFT_HEIGHT,
-        cs_pin = config.TOUCH_PIN_CS,
-        irq_pin = config.TOUCH_PIN_IRQ,
-        swap_xy = False,
-        invert_x = False,
-        invert_y = True
+        spi=shared_spi,
+        width=TFT_WIDTH,
+        height=TFT_HEIGHT,
+        cs_pin=config.TOUCH_PIN_CS,
+        irq_pin=config.TOUCH_PIN_IRQ,
+        swap_xy=config.TOUCH_SWAP_XY,
+        invert_x=config.TOUCH_INVERT_X,
+        invert_y=config.TOUCH_INVERT_Y,
     )
 
     # led.set_state(LEDState.READY)
-    
+
     # --- App manager ---
-    app_man = AppManager(display=display, charger=charger, gnss_module=gnss_module, sensors=[sensor], touch_gui=touch)
+    app_man = AppManager(
+        display=display,
+        charger=charger,
+        gnss_module=gnss_module,
+        sensors=[sensor],
+        touch_gui=touch,
+    )
 
     try:
         await app_man.run()

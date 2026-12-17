@@ -126,7 +126,9 @@ class ControlTests(unittest.TestCase):
         rows = widget.routes_per_page()
         self.assertGreater(rows, 1)
         self.assertTrue(
-            {"<", ">", "Go", "X"}.issubset({label[4] for label in display.labels})
+            {"Prev", "Next", "Go", "Back"}.issubset(
+                {label[4] for label in display.labels}
+            )
         )
         drawn = [label for label in display.labels if label[4].startswith("route ")]
         self.assertEqual(len(drawn), rows)
@@ -166,10 +168,15 @@ class ControlTests(unittest.TestCase):
         self.assertIsNone(
             widget.get_item_at_point((widget.list_panel_x, widget.button_prev.y))
         )
-        self.assertEqual(
-            widget.button_next.x + widget.button_next.w,
-            widget.list_panel_x + widget.list_panel_w,
+        buttons = (
+            widget.button_prev,
+            widget.button_next,
+            widget.button_load,
+            widget.button_exit,
         )
+        for left, right in zip(buttons, buttons[1:]):
+            self.assertLess(left.x + left.w, right.x)
+        self.assertTrue(all(b.w >= 56 and b.h >= 56 for b in buttons))
         widget.next_page()
         self.assertEqual(
             widget.get_item_at_point((widget.list_panel_x, widget.list_panel_y)), rows

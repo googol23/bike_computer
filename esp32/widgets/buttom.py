@@ -20,6 +20,7 @@ class Buttom(Widget):
     ):
         super().__init__(name, x, y, w, h)
         self.on_push = on_push
+        self.enabled = True
         self.color = color if color else 0xFFFF
 
         self.text = (
@@ -38,23 +39,18 @@ class Buttom(Widget):
             else None
         )
 
+    def touch_target(self, point):
+        if (
+            self.visible
+            and self.enabled
+            and self.on_push
+            and self.contains_point(point)
+        ):
+            return self
+        return None
+
     def handle_touch(self, point, event_type):
-        if event_type != EventType.SINGLE_TAP or not self.contains_point(point):
-            return
-
-        print(
-            "[DEBUG]",
-            self.name,
-            "pressed at",
-            point,
-            "bounds:",
-            self.x,
-            self.y,
-            self.w,
-            self.h,
-        )
-
-        if self.on_push is not None:
+        if event_type == EventType.SINGLE_TAP and self.touch_target(point) is self:
             self.on_push()
 
     def render(self, display):
@@ -63,7 +59,7 @@ class Buttom(Widget):
             self.y,
             self.w,
             self.h,
-            self.color,
+            self.color if self.enabled else 0x2104,
         )
         if self.text:
             self.text.x = self.x
@@ -71,3 +67,4 @@ class Buttom(Widget):
             self.text.w = self.w
             self.text.h = self.h
             self.text.render(display)
+        self.dirty = False

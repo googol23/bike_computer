@@ -1,25 +1,33 @@
-from widgets.widget import Widget
-from st7796_psram import ST7796DisplayPSRAM
-import mem
 from events import EventType
 
-class Hud:
-    def __init__(self, display: ST7796DisplayPSRAM):
-        self.widgets: dict[str,Widget] = {}
-        self.display = display
 
-    def add_widget(self, widget: Widget):
+class Hud:
+    def __init__(self, display):
+        self.widgets = {}
+        self.display = display
+        self.modal = None
+
+    def add_widget(self, widget):
         self.widgets[widget.name] = widget
 
-    def handle_touch(self, point: tuple[int,int], event_type: EventType):
+    def touch_target(self, point):
+        if self.modal is not None:
+            return self.modal.touch_target(point)
         for widget in self.widgets.values():
-            if widget.contains_point(point):
-                print(f"Passing touched point {point}({event_type}) to  {widget.name}")
-                widget.handle_touch(point, event_type)
-        
+            target = widget.touch_target(point)
+            if target is not None:
+                return target
+        return None
+
+    def tap(self, point):
+        if self.modal is not None:
+            self.modal.handle_touch(point, EventType.SINGLE_TAP)
+            return
+        target = self.touch_target(point)
+        if target is not None:
+            target.handle_touch(point, EventType.SINGLE_TAP)
+
     def render(self):
         for widget in self.widgets.values():
-            # mem.usage("HUB: rendering widget: " + widget.name)
-            if widget.dirty:
+            if widget.visible and widget.dirty:
                 widget.render(self.display)
-

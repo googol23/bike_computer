@@ -12,14 +12,11 @@ from .widget import Widget
 
 
 class NavigationWidget(Widget):
-    ROUTE_SCALES_KM = (0.05, 0.1, 0.5)
-
     def __init__(self, name, x, y, w, h):
         super().__init__(name, x, y, w, h)
 
         self.visible = True
-        self.scale_index = 0
-        self.scale = self.ROUTE_SCALES_KM[self.scale_index]
+        self.scale = 0.1
 
         self.last_lat = None
         self.last_lon = None
@@ -35,12 +32,12 @@ class NavigationWidget(Widget):
         elevation_panel_h = 60
 
         route_panel_x = self.x
-        route_panel_y = self.y + elevation_panel_h + margin
+        route_panel_y = self.y
         route_panel_w = self.w // 2
-        route_panel_h = self.h - elevation_panel_h - 2 * margin
+        route_panel_h = self.h
 
         nav_info_panel_x = self.x + route_panel_w + margin
-        nav_info_panel_y = self.y + elevation_panel_h + margin
+        nav_info_panel_y = self.y
         nav_info_panel_w = self.w - route_panel_w - margin
         nav_info_panel_h = route_panel_h
 
@@ -65,7 +62,6 @@ class NavigationWidget(Widget):
         )
 
         self.widgets = [
-            self.elevation_widget,
             self.route_widget,
             self.nav_info_widget,
         ]
@@ -91,44 +87,29 @@ class NavigationWidget(Widget):
         print(f"[DEBUG] Starting navigation for {route.name}")
         self.load_route(route.gpx_path)
 
-    def handle_touch(self, point: tuple[int, int], event_type: EventType | None):
+    def open_routes(self):
+        self.route_list.open()
+        self.dirty = True
+
+    def touch_target(self, point):
+        if self.visible:
+            return self.route_list.touch_target(point)
+        return None
+
+    def handle_touch(self, point, event_type):
         if not self.visible:
             return
 
         if self.route_list.visible:
-            print("[DEBUG] Passing touch to route list")
             self.route_list.handle_touch(point, event_type)
+            self.route_list_changed()
 
-            if self.route_list.dirty:
-                self.dirty = True
-
-            if not self.route_list.visible:
-                # Change of visibility state indicates close buttom was pressed
-                print("[DEBUG] Redrawing navigation after closing route list")
-                self._mark_all_dirty()
-                self.clear_before_render = True
-
-            return
-
-        if event_type == EventType.SINGLE_TAP and self.route_widget.contains_point(
-            point
-        ):
-            self.scale_index = (self.scale_index + 1) % len(self.ROUTE_SCALES_KM)
-
-            self.scale = self.ROUTE_SCALES_KM[self.scale_index]
-
-            print(f"[DEBUG] Route scale changed to: {int(self.scale * 1000)} m")
-
-            self._reload_visible_route()
-
-        elif event_type == EventType.LONG_PRESS:
-            if not self.route_list.visible:
-                print(
-                    f"[DEBUG] RouteList visibility changed to {self.route_list.visible}"
-                )
-                self.dirty = True
-                self.route_list._mark_all_dirty()
-                return self.route_list.open()
+    def route_list_changed(self):
+        if not self.route_list.visible:
+            self._mark_all_dirty()
+            self.clear_before_render = True
+        else:
+            self.dirty = self.route_list.dirty
 
     def load_route(self, gpx_path):
         candidate = None
@@ -227,7 +208,9 @@ class NavigationWidget(Widget):
             return
 
         if self.route_list.visible:
-            return self.route_list.render(display)
+            self.route_list.render(display)
+            self.dirty = False
+            return
 
         if self.clear_before_render:
             print("Clearing navigation widget background")
