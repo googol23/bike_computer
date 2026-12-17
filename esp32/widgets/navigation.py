@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 from gpx.navigation import NavigationStreamer
 from gpx.route_cache import RouteEntry
@@ -12,14 +13,16 @@ from .widget import Widget
 
 
 class NavigationWidget(Widget):
-    def __init__(self, name, x, y, w, h, async_routes=False):
+    def __init__(self, name, x, y, w, h, async_routes=False, request_render=None):
         super().__init__(name, x, y, w, h)
 
         self.visible = True
+        self.request_render = request_render
         self.scale = 0.1
 
         self.last_lat = None
         self.last_lon = None
+        self._map_anchor = None
 
         self.streamer: GPXStreamer | None = None
         self.nav_streamer: NavigationStreamer | None = None
@@ -99,6 +102,8 @@ class NavigationWidget(Widget):
             self.clear_before_render = True
         else:
             self.dirty = self.route_list.dirty
+        if self.dirty and self.request_render is not None:
+            self.request_render()
 
     def load_route(self, gpx_path):
         candidate = None
@@ -125,8 +130,16 @@ class NavigationWidget(Widget):
                 route.gpx_path, auto_build=False, load_now=False
             )
             steps = nav_streamer.read_nav_steps()
-            for _ in steps:
-                await asyncio.sleep_ms(0)
+            try:
+                for _ in steps:
+                    await asyncio.sleep_ms(0)
+            except (OSError, ValueError):
+                # A subsequent selection can rebuild a corrupt navigation cache.
+                try:
+                    os.remove(route.cache_path[:-4] + ".sha256")
+                except OSError:
+                    pass
+                raise
             candidate.get_next_d_km(self.last_lat, self.last_lon, self.scale)
             if self.last_lat is not None:
                 nav_streamer.update_position(self.last_lat, self.last_lon)
@@ -143,6 +156,7 @@ class NavigationWidget(Widget):
         self.route_widget.set_streamer(candidate)
         self.nav_info_widget.nav_streamer = nav_streamer
         position = None if self.last_lat is None else (self.last_lat, self.last_lon)
+        self._map_anchor = position
         self.route_widget.update(position)
         self.nav_info_widget.update(position)
         self.streamer = candidate
@@ -165,7 +179,8 @@ class NavigationWidget(Widget):
         )
 
         self.route_widget.project_to_screen()
-        self.route_widget.update((self.last_lat, self.last_lon))
+        self._map_anchor = (self.last_lat, self.last_lon)
+        self.route_widget.update(self._map_anchor)
         self.route_widget.dirty = True
         self.dirty = True
 
@@ -190,7 +205,16 @@ class NavigationWidget(Widget):
                     and not unchanged
                 ):
                     end_lat, end_lon, _ = self.streamer.gpx_pts[-1]
-                    if first_fix or distance_2d_m(lat, lon, end_lat, end_lon) < 15:
+                    anchor = self._map_anchor
+                    if (
+                        first_fix
+                        or anchor is None
+                        or distance_2d_m(lat, lon, anchor[0], anchor[1]) >= 70
+                        or (
+                            distance_2d_m(lat, lon, end_lat, end_lon) < 15
+                            and distance_2d_m(lat, lon, anchor[0], anchor[1]) >= 25
+                        )
+                    ):
                         self._reload_visible_route()
                 self.route_widget.update(values)
         self.nav_info_widget.update(values)

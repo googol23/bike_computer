@@ -5,6 +5,7 @@ import bq25185
 import config
 import gnss
 import htu21
+import settings
 from app import TFT_HEIGHT, TFT_WIDTH, AppManager
 from led_status_manager import LEDState, LEDStatusManager
 
@@ -48,8 +49,8 @@ async def main():
 
     # --- Display init ---
     display = ST7796DisplayPSRAM(TFT_WIDTH, TFT_HEIGHT, shared_spi)
-    display.clear(0xFFFFFF)
-    display.set_backlight(100)
+    display.clear(0x0000)
+    display.set_backlight(settings.BACKLIGHT_PRESETS[settings.BACKLIGHT_START_PRESET])
     # display = SimulatedDisplay(TFT_WIDTH, TFT_HEIGHT, "render_debug")
 
     # --- Touch screen init ---

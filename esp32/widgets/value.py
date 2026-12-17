@@ -56,6 +56,7 @@ class ValueWidget(Widget):
             values_h,
             "--" if value is None else f"{value:.2f}",
             font_size=value_font_size,
+            align="center" if value_font_size >= 48 else "left",
             padding=0,
         )
 

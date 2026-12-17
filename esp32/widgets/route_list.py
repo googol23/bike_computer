@@ -116,7 +116,7 @@ class RouteListWidget(Widget):
             controls_y,
             buttom_w,
             buttom_h,
-            on_push=self._close_from_touch,
+            on_push=self.dismiss,
             text="Back",
             color=0x4208,
             text_padding=0,
@@ -246,10 +246,11 @@ class RouteListWidget(Widget):
         if self.on_changed is not None:
             self.on_changed()
 
-    def _close_from_touch(self):
+    def dismiss(self):
         if self._job is not None:
             self._job.cancel()
         self.close()
+        self._changed()
 
     def _start_selected(self):
         if self.on_route_selected_async is None:
@@ -286,6 +287,8 @@ class RouteListWidget(Widget):
                     route.name, route.metadata, route.cache_path, max_samples=384
                 ):
                     self.selected_index = index
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:
             print("Route preparation failed:", route.name, exc)
             self.route_preview.show_error(

@@ -1,16 +1,13 @@
 import asyncio
 import time
 
-import mem
 import settings
 import timer
 from alarms import Alarm, AlarmsManager
-from events import EventQueue, EventType
 from gpx.route_recorder import RouteRecorder
 from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m
 from hud import Hud
-from route import Route
 from touch_handler import TouchHandler
 from widgets import (
     AlarmWidget,
@@ -52,22 +49,28 @@ class AppManager:
 
         self.sensors = sensors
 
-        self.event_queue = EventQueue(size=10)
+        self._ui_ready = asyncio.Event()
+        self._tap_ms = None
+        self._brightness_index = settings.BACKLIGHT_START_PRESET
 
         # Alarms/Remainders
         self.alarms_manager = AlarmsManager(
             [
                 Alarm(
-                    name="hydration", period=10, osd_duration=8, message="Drink Water!"
+                    name="hydration",
+                    period=settings.HYDRATION_INTERVAL_S,
+                    osd_duration=8,
+                    message="Drink Water!",
                 ),
                 Alarm(
-                    name="food", period=10, osd_duration=2, message="Time for a snack!"
+                    name="food",
+                    period=settings.FOOD_INTERVAL_S,
+                    osd_duration=8,
+                    message="Time for a snack!",
                 ),
             ]
         )
 
-        # Route
-        # self.route = Route()
         self._last_lat = None
         self._last_lon = None
         self._last_vel = None
@@ -185,6 +188,7 @@ class AppManager:
                 navigation_width,
                 navigation_height,
                 async_routes=True,
+                request_render=self._request_render,
             )
         )
         self.hud.widgets["NAVIGATION"].open()
@@ -199,6 +203,8 @@ class AppManager:
                 navigation_height,
                 recorder=self.recorder,
                 can_record=self._position_source == "gnss",
+                on_brightness=self._cycle_brightness,
+                brightness=settings.BACKLIGHT_PRESETS[self._brightness_index],
             )
         )
         self.hud.widgets["ROUTE_RECORDER"].close()
@@ -240,6 +246,16 @@ class AppManager:
             )
         )
 
+    def _request_render(self):
+        self._ui_ready.set()
+
+    def _cycle_brightness(self):
+        presets = settings.BACKLIGHT_PRESETS
+        self._brightness_index = (self._brightness_index + 1) % len(presets)
+        level = presets[self._brightness_index]
+        self.display.set_backlight(level)
+        return level
+
     def _open_routes(self):
         self._show_ride_panel(False)
         navigation = self.hud.widgets["NAVIGATION"]
@@ -263,10 +279,13 @@ class AppManager:
         self._show_ride_panel(not self.hud.widgets["ROUTE_RECORDER"].visible)
 
     def _tap(self, point):
+        if settings.UI_PROFILE:
+            self._tap_ms = time.ticks_ms()
         self.hud.tap(point)
         if self.hud.modal is not None and not self.hud.modal.visible:
             self.hud.modal = None
         self._update_ride_status()
+        self._request_render()
 
     def _clear_position_anchor(self):
         self._last_lat = None
@@ -278,6 +297,7 @@ class AppManager:
     def on_gpx(self, lat, lon, vel, fix_type):
         """Update live data independently of the elapsed-time/distance counters."""
         self._last_vel = vel
+        self._request_render()
         self.hud.widgets["SPEED"].update((vel,))
         self.hud.widgets["NAVIGATION"].update((lat, lon))
         if not self.timer.is_running() or self.timer.is_paused():
@@ -294,8 +314,10 @@ class AppManager:
         self.hud.widgets["DISTANCE"].update((self._total_distance,))
 
     def _set_gps_status(self, status):
-        self._gps_status = status
-        self.hud.widgets["GPS_STATUS"].set_text(status)
+        if self._gps_status != status:
+            self._gps_status = status
+            self.hud.widgets["GPS_STATUS"].set_text(status)
+            self._request_render()
 
     def _update_ride_status(self):
         widgets = self.hud.widgets
@@ -316,11 +338,15 @@ class AppManager:
             and self._last_vel is not None
             and self._last_vel >= settings.MOVING_SPEED_KMH
         )
+        if moving:
+            if self.hud.modal is not None and self.hud.modal.visible:
+                self.hud.modal.dismiss()
+                self.hud.modal = None
+            if widgets["ROUTE_RECORDER"].visible:
+                self._show_ride_panel(False)
         for name in ("ROUTES", "RIDE"):
             button = widgets[name]
-            enabled = not moving or (
-                name == "RIDE" and widgets["ROUTE_RECORDER"].visible
-            )
+            enabled = not moving
             if button.enabled != enabled:
                 button.enabled = enabled
                 button.dirty = True
@@ -402,32 +428,20 @@ class AppManager:
     # UI loop (ONLY place rendering happens)
     # -----------------------------
     async def _ui_loop(self):
-        last_hms = None
-        last_loop_ms = time.ticks_ms()
-
         while True:
-            now_ms = time.ticks_ms()
-            loop_gap_ms = time.ticks_diff(now_ms, last_loop_ms)
-            last_loop_ms = now_ms
-
-            if loop_gap_ms > 250:
-                print("UI STALL:", loop_gap_ms, "ms")
-
-            hms = self.timer.elapsed_hms()
-
-            if hms != last_hms:
-                last_hms = hms
-                self.hud.widgets["TIMER"].update(hms)
-
-            self.hud.widgets["ALARMS"].update(None)
+            await self._ui_ready.wait()
+            self._ui_ready.clear()
             self.hud.render()
-
             flush_ms = self.display.flush()
-
-            if flush_ms > 100:
-                print("SLOW FLUSH:", flush_ms, "ms")
-
-            await asyncio.sleep_ms(20)
+            if settings.UI_PROFILE and self.display.last_flush_bytes:
+                print("LCD:", self.display.last_flush_bytes, "bytes,", flush_ms, "ms")
+                if self._tap_ms is not None:
+                    print(
+                        "Touch accepted to LCD:",
+                        time.ticks_diff(time.ticks_ms(), self._tap_ms),
+                        "ms",
+                    )
+            self._tap_ms = None
 
     async def _touch_loop(self):
         if self.touch_gui is None:
@@ -438,32 +452,11 @@ class AppManager:
 
             self.touch_handler.update(point)
 
-            await asyncio.sleep_ms(settings.TOUCH_POLL_MS)
-
-    async def _event_loop(self):
-        while True:
-            event = self.event_queue.get()
-
-            if event is None:
-                await asyncio.sleep_ms(10)
-                continue
-
-            try:
-                if event.type == EventType.ALARM:
-                    alarm = event.alarm
-
-                    if alarm is not None:
-                        print("Handling alarm:", alarm.name)
-                        self.hud.widgets["ALARMS"].activate(alarm)
-
-                elif event.type == EventType.BUTTON_PRESSED:
-                    pass
-
-                elif event.type == EventType.CHARGING:
-                    pass
-
-            finally:
-                self.event_queue.release(event)
+            await asyncio.sleep_ms(
+                settings.TOUCH_POLL_MS
+                if self.touch_handler.active
+                else settings.TOUCH_IDLE_POLL_MS
+            )
 
     async def _sensor_reading(self):
         while True:
@@ -472,31 +465,23 @@ class AppManager:
                 msg = f'DATA: "temperature": {t},humidity: {h}\n'
                 print(msg)
 
-                # if self.charger.is_charging():
-                #     self.event_queue.post_charging()
-
             except Exception as e:
                 pass
                 # print(f"Error reading sensor: {e}\n")
 
             await asyncio.sleep(0.01)
 
-    async def _alarms_loop(self):
-        if self.alarms_manager is None:
-            return
-
+    async def _status_loop(self):
+        timer_widget = self.hud.widgets["TIMER"]
+        alarms = self.hud.widgets["ALARMS"]
         while True:
-            triggered_alarms = self.alarms_manager.update()
-
-            for alarm in triggered_alarms:
-                if not self.event_queue.post_alarm(alarm):
-                    print("Could not post alarm event: queue full")
-
-                    # The event was not delivered, so deactivate the alarm.
-                    # It can trigger again according to its normal schedule.
-                    alarm.clear()
-
-            await asyncio.sleep(0.5)
+            timer_widget.update(self.timer.elapsed_hms())
+            for alarm in self.alarms_manager.update():
+                alarms.activate(alarm)
+            alarms.update(None)
+            if timer_widget.dirty or alarms.dirty:
+                self._request_render()
+            await asyncio.sleep_ms(200)
 
     # -----------------------------
     # run system
@@ -514,10 +499,9 @@ class AppManager:
             if source == "gpx_sim"
             else "GPS off"
         )
-        asyncio.create_task(self._event_loop())
         asyncio.create_task(self._ui_loop())
         asyncio.create_task(self._touch_loop())
-        asyncio.create_task(self._alarms_loop())
+        asyncio.create_task(self._status_loop())
 
         if source == "gnss":
             asyncio.create_task(self._gnss_loop())

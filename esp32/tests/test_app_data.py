@@ -73,6 +73,7 @@ class AppDataTests(unittest.TestCase):
         self.app._last_vel = None
         self.app._gps_status = "GPS off"
         self.app._last_fix_ms = None
+        self.app._ui_ready = asyncio.Event()
         self.clock = patch.object(
             app_module.time, "ticks_ms", return_value=0, create=True
         )
@@ -81,6 +82,7 @@ class AppDataTests(unittest.TestCase):
         self.app._total_distance = 0
         self.app._n_points = 0
         self.app.hud = SimpleNamespace(
+            modal=None,
             widgets={
                 name: FakeWidget()
                 for name in (
@@ -93,7 +95,7 @@ class AppDataTests(unittest.TestCase):
                     "ROUTES",
                     "RIDE",
                 )
-            }
+            },
         )
 
     def test_gnss_contract_filter_speed_and_recorder(self):
@@ -249,7 +251,7 @@ class AppDataTests(unittest.TestCase):
                         await self.app.run()
             return tasks
 
-        self.assertEqual(len(asyncio.run(check("none"))), 4)
+        self.assertEqual(len(asyncio.run(check("none"))), 3)
         self.assertIn("_gnss_loop", asyncio.run(check("gnss")))
         self.assertIn("gnss_sim_loop", asyncio.run(check("gpx_sim")))
         self.assertEqual(asyncio.run(check("invalid")), [])

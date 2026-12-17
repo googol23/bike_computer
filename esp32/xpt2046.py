@@ -63,8 +63,8 @@ class XPT2046:
         x3 = self._read(self.CMD_X)
         y3 = self._read(self.CMD_Y)
         if not self.touched():
-            # Contact ended during sampling; this is not a valid new point.
-            return False
+            # Contact ended during sampling; debounce this as a release.
+            return None
         return _median(x1, x2, x3), _median(y1, y2, y3)
 
     @staticmethod

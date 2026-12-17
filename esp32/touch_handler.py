@@ -6,6 +6,10 @@ class TouchHandler:
         self.on_tap = on_tap
         self._reset()
 
+    @property
+    def active(self):
+        return bool(self._samples)
+
     def _reset(self):
         self._target = None
         self._samples = 0

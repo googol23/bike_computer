@@ -101,7 +101,7 @@ class ControlTests(unittest.TestCase):
             self.assertTrue(button.y <= label[1] < button.y + button.h)
             self.assertEqual(label[5], 0xFFFF)
         self.assertEqual(len(set((b.x, b.y) for b in buttons)), 4)
-        self.assertEqual([rect[-1] for rect in display.rects], [0x4208] * 4)
+        self.assertTrue(all(rect[-1] == 0x4208 for rect in display.rects))
         bar.set_layout("vertical")
         display = FakeDisplay()
         bar.render(display)

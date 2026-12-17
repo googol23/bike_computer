@@ -72,7 +72,7 @@ upload settings.py
 upload arial16.py
 upload arial24.py
 upload arial30.py
-upload arial48.py
+upload speed_font.py
 
 
 # Copy route sources individually so deployment cannot overwrite a recorded ride.

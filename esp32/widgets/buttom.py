@@ -66,5 +66,7 @@ class Buttom(Widget):
             self.text.y = self.y
             self.text.w = self.w
             self.text.h = self.h
+            self.text.vcenter = True
+            self.text.background = self.color if self.enabled else 0x2104
             self.text.render(display)
         self.dirty = False

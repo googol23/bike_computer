@@ -8,14 +8,14 @@ triangle_*, text, blit, flush and flush_full.
 
 import math
 import time
-import framebuf
-from machine import Pin, SPI, PWM
 
-import config
 import arial16
 import arial24
 import arial30
-
+import config
+import framebuf
+import speed_font
+from machine import PWM, SPI, Pin
 
 # ST7796 commands
 _SWRESET = 0x01
@@ -34,13 +34,16 @@ _FONT_MAP = {
     16: arial16,
     24: arial24,
     30: arial30,
+    48: speed_font,
 }
+_DIRTY_BAND_HEIGHT = 64
 
 try:
     _isqrt = math.isqrt
 except AttributeError:
+
     def _isqrt(value):
-        return int(value ** 0.5)
+        return int(value**0.5)
 
 
 class ST7796DisplayPSRAM:
@@ -59,9 +62,9 @@ class ST7796DisplayPSRAM:
 
     def __init__(
         self,
-        width:int,
-        height:int,
-        spi:SPI,
+        width: int,
+        height: int,
+        spi: SPI,
         pin_cs=config.DISPLAY_PIN_CS,
         pin_rst=config.DISPLAY_PIN_RST,
         pin_dc=config.DISPLAY_PIN_DC,
@@ -80,7 +83,7 @@ class ST7796DisplayPSRAM:
         self.h = int(height)
         self.width = self.w
         self.height = self.h
-        
+
         self.spi = spi
         self.x_offset = int(x_offset)
         self.y_offset = int(y_offset)
@@ -91,9 +94,7 @@ class ST7796DisplayPSRAM:
         # normally allocated from the heap backed by external RAM.
         self.buffer = bytearray(self.w * self.h * 2)
         self._buffer_view = memoryview(self.buffer)
-        self.fb = framebuf.FrameBuffer(
-            self.buffer, self.w, self.h, framebuf.RGB565
-        )
+        self.fb = framebuf.FrameBuffer(self.buffer, self.w, self.h, framebuf.RGB565)
 
         # Reused command/data buffers: no allocation in set_window().
         self._one = bytearray(1)
@@ -104,13 +105,12 @@ class ST7796DisplayPSRAM:
         self.rst = Pin(pin_rst, Pin.OUT, value=1)
 
         self.led = PWM(Pin(pin_led), freq=1000)
-        self.set_backlight(100)
+        self.set_backlight(0)
 
         self._dirty = False
-        self._dx0 = self.w
-        self._dy0 = self.h
-        self._dx1 = -1
-        self._dy1 = -1
+        bands = (self.h + _DIRTY_BAND_HEIGHT - 1) // _DIRTY_BAND_HEIGHT
+        self._regions = [[self.w, self.h, -1, -1] for _ in range(bands)]
+        self.last_flush_bytes = 0
 
         self._rotation = rotation
         self._bgr = bool(bgr)
@@ -193,7 +193,6 @@ class ST7796DisplayPSRAM:
         self._cmd(0x36)  # MADCTL
         self._data(0x48)
 
-
         self._cmd(0x29)  # Display on
         time.sleep_ms(50)
 
@@ -211,34 +210,21 @@ class ST7796DisplayPSRAM:
         if x0 > x1 or y0 > y1:
             return
 
-        if not self._dirty:
-            self._dx0, self._dy0 = x0, y0
-            self._dx1, self._dy1 = x1, y1
-            self._dirty = True
-            return
-
-        if x0 < self._dx0:
-            self._dx0 = x0
-        if y0 < self._dy0:
-            self._dy0 = y0
-        if x1 > self._dx1:
-            self._dx1 = x1
-        if y1 > self._dy1:
-            self._dy1 = y1
+        self._dirty = True
+        for band in range(y0 // _DIRTY_BAND_HEIGHT, y1 // _DIRTY_BAND_HEIGHT + 1):
+            region = self._regions[band]
+            region[0] = min(region[0], x0)
+            region[1] = min(region[1], max(y0, band * _DIRTY_BAND_HEIGHT))
+            region[2] = max(region[2], x1)
+            region[3] = max(region[3], min(y1, (band + 1) * _DIRTY_BAND_HEIGHT - 1))
 
     def mark_full_dirty(self):
-        self._dirty = True
-        self._dx0 = 0
-        self._dy0 = 0
-        self._dx1 = self.w - 1
-        self._dy1 = self.h - 1
+        self._mark_dirty(0, 0, self.w, self.h)
 
     def _clear_dirty(self):
         self._dirty = False
-        self._dx0 = self.w
-        self._dy0 = self.h
-        self._dx1 = -1
-        self._dy1 = -1
+        for region in self._regions:
+            region[0], region[1], region[2], region[3] = self.w, self.h, -1, -1
 
     # ------------------------------------------------------------------
     # LCD transfer
@@ -264,53 +250,50 @@ class ST7796DisplayPSRAM:
         self._write_cmd(_RAMWR)
 
     def flush(self):
-        """Flush the accumulated dirty bounding rectangle.
-
-        Returns elapsed milliseconds, or 0 when nothing was dirty.
-        """
+        """Flush dirty bands, merging contiguous regions of equal width."""
+        self.last_flush_bytes = 0
         if not self._dirty:
             return 0
-
-        self._prepare_spi()
-
-        x0, y0 = self._dx0, self._dy0
-        x1, y1 = self._dx1, self._dy1
         t0 = time.ticks_ms()
-        self.set_window(x0, y0, x1, y1)
-
-        self.cs(0)
-        self.dc(1)
-
-        if x0 == 0 and x1 == self.w - 1:
-            # Rows are contiguous, so this is one zero-copy SPI transaction.
-            start = y0 * self.w * 2
-            end = (y1 + 1) * self.w * 2
-            self.spi.write(self._buffer_view[start:end])
-        else:
-            # A rectangular subsection is not contiguous in a row-major
-            # framebuffer. memoryview slices avoid allocating row copies.
-            row_bytes = (x1 - x0 + 1) * 2
-            stride = self.w * 2
-            offset = y0 * stride + x0 * 2
-            for _ in range(y0, y1 + 1):
-                self.spi.write(self._buffer_view[offset:offset + row_bytes])
-                offset += stride
-
-        self.cs(1)
+        self._prepare_spi()
+        band = 0
+        while band < len(self._regions):
+            x0, y0, x1, y1 = self._regions[band]
+            band += 1
+            if x1 < x0:
+                continue
+            while band < len(self._regions):
+                nx0, ny0, nx1, ny1 = self._regions[band]
+                if nx0 != x0 or nx1 != x1 or ny0 != y1 + 1:
+                    break
+                y1 = ny1
+                band += 1
+            self._flush_region(x0, y0, x1, y1)
+            self.last_flush_bytes += (x1 - x0 + 1) * (y1 - y0 + 1) * 2
         self._clear_dirty()
         return time.ticks_diff(time.ticks_ms(), t0)
+
+    def _flush_region(self, x0, y0, x1, y1):
+        self.set_window(x0, y0, x1, y1)
+        self.cs(0)
+        self.dc(1)
+        try:
+            stride = self.w * 2
+            if x0 == 0 and x1 == self.w - 1:
+                self.spi.write(self._buffer_view[y0 * stride : (y1 + 1) * stride])
+            else:
+                row_bytes = (x1 - x0 + 1) * 2
+                offset = y0 * stride + x0 * 2
+                for _ in range(y0, y1 + 1):
+                    self.spi.write(self._buffer_view[offset : offset + row_bytes])
+                    offset += stride
+        finally:
+            self.cs(1)
 
     def flush_full(self):
         """Force one zero-copy full-screen transfer and return elapsed ms."""
-        t0 = time.ticks_ms()
-        self._prepare_spi()
-        self.set_window(0, 0, self.w - 1, self.h - 1)
-        self.cs(0)
-        self.dc(1)
-        self.spi.write(self._buffer_view)
-        self.cs(1)
-        self._clear_dirty()
-        return time.ticks_diff(time.ticks_ms(), t0)
+        self.mark_full_dirty()
+        return self.flush()
 
     def benchmark(self, frames=20):
         """Measure full-screen transfer rate. Returns (average_ms, fps)."""
@@ -344,8 +327,10 @@ class ST7796DisplayPSRAM:
     def line(self, x0, y0, x1, y1, color):
         self.fb.line(x0, y0, x1, y1, color & 0xFFFF)
         self._mark_dirty(
-            min(x0, x1), min(y0, y1),
-            abs(x1 - x0) + 1, abs(y1 - y0) + 1,
+            min(x0, x1),
+            min(y0, y1),
+            abs(x1 - x0) + 1,
+            abs(y1 - y0) + 1,
         )
 
     def h_line(self, x, y, length, color):
@@ -353,47 +338,46 @@ class ST7796DisplayPSRAM:
         x = int(x)
         y = int(y)
         length = int(length)
-    
+
         if length <= 0 or y < 0 or y >= self.h:
             return
-    
+
         # Clip against the left edge.
         if x < 0:
             length += x
             x = 0
-    
+
         # Entire line is outside the right edge.
         if x >= self.w or length <= 0:
             return
-    
+
         # Clip against the right edge.
         length = min(length, self.w - x)
-    
+
         self.fb.fill_rect(x, y, length, 1, color & 0xFFFF)
         self._mark_dirty(x, y, length, 1)
-    
-    
+
     def v_line(self, x, y, length, color):
         """Draw a vertical line extending down from (x, y)."""
         x = int(x)
         y = int(y)
         length = int(length)
-    
+
         if length <= 0 or x < 0 or x >= self.w:
             return
-    
+
         # Clip against the top edge.
         if y < 0:
             length += y
             y = 0
-    
+
         # Entire line is outside the bottom edge.
         if y >= self.h or length <= 0:
             return
-    
+
         # Clip against the bottom edge.
         length = min(length, self.h - y)
-    
+
         self.fb.fill_rect(x, y, 1, length, color & 0xFFFF)
         self._mark_dirty(x, y, 1, length)
 
@@ -424,32 +408,55 @@ class ST7796DisplayPSRAM:
         self.fb.line(x3, y3, x1, y1, color & 0xFFFF)
         x0 = min(x1, x2, x3)
         y0 = min(y1, y2, y3)
-        self._mark_dirty(x0, y0, max(x1, x2, x3) - x0 + 1,
-                         max(y1, y2, y3) - y0 + 1)
+        self._mark_dirty(x0, y0, max(x1, x2, x3) - x0 + 1, max(y1, y2, y3) - y0 + 1)
 
     def triangle_up(self, cx, cy, size, color):
         half_width = int(size * 0.8660254)
-        self._triangle(cx, cy - size,
-                       cx - half_width, cy + size // 2,
-                       cx + half_width, cy + size // 2, color)
+        self._triangle(
+            cx,
+            cy - size,
+            cx - half_width,
+            cy + size // 2,
+            cx + half_width,
+            cy + size // 2,
+            color,
+        )
 
     def triangle_down(self, cx, cy, size, color):
         half_width = int(size * 0.8660254)
-        self._triangle(cx, cy + size,
-                       cx - half_width, cy - size // 2,
-                       cx + half_width, cy - size // 2, color)
+        self._triangle(
+            cx,
+            cy + size,
+            cx - half_width,
+            cy - size // 2,
+            cx + half_width,
+            cy - size // 2,
+            color,
+        )
 
     def triangle_left(self, cx, cy, size, color):
         half_height = int(size * 0.8660254)
-        self._triangle(cx - size, cy,
-                       cx + size // 2, cy - half_height,
-                       cx + size // 2, cy + half_height, color)
+        self._triangle(
+            cx - size,
+            cy,
+            cx + size // 2,
+            cy - half_height,
+            cx + size // 2,
+            cy + half_height,
+            color,
+        )
 
     def triangle_right(self, cx, cy, size, color):
         half_height = int(size * 0.8660254)
-        self._triangle(cx + size, cy,
-                       cx - size // 2, cy - half_height,
-                       cx - size // 2, cy + half_height, color)
+        self._triangle(
+            cx + size,
+            cy,
+            cx - size // 2,
+            cy - half_height,
+            cx - size // 2,
+            cy + half_height,
+            color,
+        )
 
     # ------------------------------------------------------------------
     # Text
@@ -462,7 +469,7 @@ class ST7796DisplayPSRAM:
 
         font = _FONT_MAP.get(font_size)
         if font is None:
-            raise ValueError("font_size must be 8, 16, 24 or 30")
+            raise ValueError("font_size must be 8, 16, 24, 30 or 48")
 
         glyph, glyph_h, glyph_w = font.get_ch(char)
         glyph_buffer = bytearray(glyph)
@@ -510,7 +517,7 @@ class ST7796DisplayPSRAM:
                 while start < len(source_line) or (not source_line and start == 0):
                     if line_count >= max_lines:
                         break
-                    part = source_line[start:start + max_chars] if max_chars else ""
+                    part = source_line[start : start + max_chars] if max_chars else ""
                     self.fb.text(part, x, cy, color & 0xFFFF)
                     cy += 8
                     line_count += 1
@@ -596,30 +603,30 @@ class ST7796DisplayPSRAM:
     def text_width(self, string, font_size=30):
         """Return the pixel width of the longest line."""
         string = str(string)
-    
+
         if font_size == 8:
             return max(
                 (len(line) * 8 for line in string.split("\n")),
                 default=0,
             )
-    
+
         if font_size not in _FONT_MAP:
-            raise ValueError("font_size must be 8, 16, 24 or 30")
-    
+            raise ValueError("font_size must be 8, 16, 24, 30 or 48")
+
         spacing = 2
         widest = 0
-    
+
         for line in string.split("\n"):
             line_width = 0
-    
+
             for index, char in enumerate(line):
                 _, glyph_w, _, _ = self._get_glyph(char, font_size)
-    
+
                 if index > 0:
                     line_width += spacing
-    
+
                 line_width += glyph_w
-    
+
             widest = max(widest, line_width)
-    
+
         return widest

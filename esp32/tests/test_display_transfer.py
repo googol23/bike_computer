@@ -1,0 +1,173 @@
+"""Exercise the firmware HUD's real glyph and dirty-transfer paths with host stubs."""
+
+import asyncio
+import importlib
+import sys
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app import AppManager
+
+
+class FrameBuffer:
+    def __init__(self, *_args):
+        pass
+
+    def fill_rect(self, *_args):
+        pass
+
+    def pixel(self, *_args):
+        pass
+
+    def blit(self, *_args):
+        pass
+
+    def text(self, *_args):
+        pass
+
+    def hline(self, *_args):
+        pass
+
+    def vline(self, *_args):
+        pass
+
+
+class Pin:
+    OUT = 1
+    IN = 0
+    PULL_UP = 1
+
+    def __init__(self, *_args, **_kwargs):
+        self.state = 1
+
+    def __call__(self, value):
+        self.state = value
+
+    def value(self):
+        return self.state
+
+    def off(self):
+        self.state = 0
+
+    def on(self):
+        self.state = 1
+
+
+class PWM:
+    def __init__(self, *_args, **_kwargs):
+        self.duty = None
+
+    def duty_u16(self, duty):
+        self.duty = duty
+
+
+class SPI:
+    def __init__(self):
+        self.writes = []
+        self.configs = []
+
+    def init(self, **kwargs):
+        self.configs.append(kwargs)
+
+    def write(self, data):
+        self.writes.append(len(data))
+
+    def write_readinto(self, source, target):
+        raw = next(self.samples) << 3
+        target[1], target[2] = raw >> 8, raw & 255
+
+
+class DisplayTests(unittest.TestCase):
+    def setUp(self):
+        machine = types.SimpleNamespace(Pin=Pin, SPI=SPI, PWM=PWM)
+        framebuf = types.SimpleNamespace(FrameBuffer=FrameBuffer, RGB565=1, MONO_HLSB=2)
+        with patch.dict(sys.modules, {"machine": machine, "framebuf": framebuf}):
+            self.driver = importlib.import_module("st7796_psram")
+            self.touch = importlib.import_module("xpt2046")
+        clock = patch.multiple(
+            self.driver.time,
+            ticks_ms=lambda: 0,
+            ticks_diff=lambda a, b: a - b,
+            create=True,
+        )
+        clock.start()
+        self.addCleanup(clock.stop)
+        cls = self.driver.ST7796DisplayPSRAM
+        self.spi = SPI()
+        with patch.object(cls, "_init_display"):
+            self.display = cls(320, 480, self.spi)
+        self.windows = []
+        self.display.set_window = lambda *bounds: self.windows.append(bounds)
+
+    def test_far_apart_updates_skip_clean_rows_and_idle_sends_nothing(self):
+        d = self.display
+        d._mark_dirty(8, 10, 4, 3)
+        d._mark_dirty(200, 202, 5, 2)
+        d.flush()
+        self.assertEqual(self.windows, [(8, 10, 11, 12), (200, 202, 204, 203)])
+        self.assertEqual(d.last_flush_bytes, 44)
+        self.assertEqual(sum(self.spi.writes), 44)
+        d.flush()
+        self.assertEqual(d.last_flush_bytes, 0)
+        self.assertEqual(sum(self.spi.writes), 44)
+        self.assertEqual(len(self.spi.configs), 1)
+
+    def test_full_frame_is_one_spi_pixel_write(self):
+        self.display.flush_full()
+        self.assertEqual(self.windows, [(0, 0, 319, 479)])
+        self.assertEqual(self.spi.writes, [320 * 480 * 2])
+
+    def test_touch_median_filters_outliers_and_swaps_portrait_axes(self):
+        self.spi.samples = iter((0, 0, 200, 3800, 2048, 101, 200, 3800))
+        touch = self.touch.XPT2046(
+            self.spi, cs_pin=13, irq_pin=14, swap_xy=True, invert_y=True
+        )
+        touch.irq.off()
+        self.assertEqual(touch.get_point(), (319, 479))
+        self.assertEqual(
+            len(self.spi.configs), 2
+        )  # Initialize once, configure once per sample batch.
+        touch.irq.on()
+        self.assertIsNone(touch.get_point())
+        self.assertEqual(len(self.spi.configs), 2)
+
+    def test_dashboard_renders_48px_numeric_font_and_brightness_changes(self):
+        app = AppManager(self.display, None, None, [])
+        app.hud.render()
+        self.assertGreater(self.display.text_width("23.7", 48), 0)
+        self.assertIn((48, "-"), self.display._glyph_cache)
+        self.assertTrue(self.display._dirty)
+        ride = app.hud.widgets["ROUTE_RECORDER"]
+        old = ride.brightness_button.text.text
+        app._show_ride_panel(True)
+        app._tap((ride.brightness_button.x + 1, ride.brightness_button.y + 1))
+        self.assertNotEqual(ride.brightness_button.text.text, old)
+        self.assertEqual(self.display.led.duty, 65535)
+
+    def test_ui_waits_for_invalidation(self):
+        async def run():
+            app = AppManager(self.display, None, None, [])
+            job = asyncio.create_task(app._ui_loop())
+            try:
+                await asyncio.sleep(0)
+                self.assertEqual(self.windows, [])
+                app._request_render()
+                await asyncio.sleep(0)
+                count = len(self.windows)
+                self.assertGreater(count, 0)
+                await asyncio.sleep(0)
+                self.assertEqual(len(self.windows), count)
+            finally:
+                job.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await job
+
+        asyncio.run(run())
+
+
+if __name__ == "__main__":
+    unittest.main()

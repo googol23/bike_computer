@@ -9,12 +9,24 @@ from .widget import Widget
 
 
 class RouteRecorderWidget(Widget):
-    def __init__(self, name, x, y, w, h, recorder: RouteRecorder, can_record=True):
+    def __init__(
+        self,
+        name,
+        x,
+        y,
+        w,
+        h,
+        recorder: RouteRecorder,
+        can_record=True,
+        on_brightness=None,
+        brightness=65,
+    ):
         super().__init__(name, x, y, w, h)
 
         self.recorder = recorder
         self.can_record = can_record
         self.error = None
+        self._on_brightness = on_brightness
 
         self.visible = False
         self.dirty = True
@@ -88,7 +100,25 @@ class RouteRecorderWidget(Widget):
         self.buttom_bar.add_buttom(self.buttom_save)
 
         self.widgets = [self.buttom_bar]
+        self.brightness_button = None
+        if on_brightness is not None:
+            self.brightness_button = Buttom(
+                "Brightness",
+                x + 5,
+                y + 90,
+                w - 10,
+                56,
+                on_push=self._change_brightness,
+                color=0x4208,
+                text=f"Brightness {brightness}%",
+            )
+            self.widgets.append(self.brightness_button)
         self._sync_controls()
+
+    def _change_brightness(self):
+        value = self._on_brightness()
+        self.brightness_button.text.set_text(f"Brightness {value}%")
+        self._mark_all_dirty()
 
     def _state_text(self):
         state = self.recorder.state
@@ -196,6 +226,7 @@ class RouteRecorderWidget(Widget):
                 self.text_color,
                 font_size=16,
             )
-        self.buttom_bar.render(display)
+        for widget in self.widgets:
+            widget.render(display)
 
         self.dirty = False

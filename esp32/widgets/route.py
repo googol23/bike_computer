@@ -31,7 +31,7 @@ class RouteWidget(Widget):
         self.offset_y = 0
 
         self._last_marker_xy = None
-        self.screen_points: list[tuple[int, int]] = self.project_to_screen()
+        self.screen_points: list[tuple[int, int]] = []
 
         scale_width = max(1, w // 4)
         self.map_scale = MapScale(
@@ -142,7 +142,10 @@ class RouteWidget(Widget):
             or self.streamer.gpx_pts is None
             or len(self.streamer.gpx_pts) < 2
         ):
-            return []
+            self.screen_points = []
+            self._last_marker_xy = None
+            self.map_scale.set_scale(0)
+            return self.screen_points
 
         pts = self.streamer.gpx_pts
 
@@ -202,6 +205,7 @@ class RouteWidget(Widget):
 
         if self._last_marker_xy is not None:
             self.location_widget.render(display)
-        self.map_scale.render(display)
+        if self.screen_points:
+            self.map_scale.render(display)
 
         self.dirty = False

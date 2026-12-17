@@ -12,12 +12,12 @@ class AlarmWidget(Widget):
         self.visible = False
         self.background_color = 0xF800
         self.text_color = 0xFFFF
-        self.font_size = 8
-        self.padding = 10
+        self.font_size = 16
+        self.padding = 5
 
     def activate(self, alarm):
         """
-        Called only by the event handler when an ALARM event arrives.
+        Called by the status loop when a reminder becomes active.
         """
         if alarm is None or not alarm.is_active():
             return
@@ -53,7 +53,7 @@ class AlarmWidget(Widget):
         """
         Handles only the currently displayed alarm.
 
-        Alarm triggering is handled by AlarmsManager and _alarms_loop().
+        Alarm triggering is handled by AlarmsManager.
         """
         if self.current_alarm is None:
             if self.pending_alarms:

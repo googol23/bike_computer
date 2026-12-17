@@ -65,7 +65,7 @@ class FakeDisplay:
     def text_width(self, text, font_size=30):
         return len(text) * 8
 
-    def text(self, x, y, w, h, text, color, font_size=30):
+    def text(self, x, y, w, h, text, color, font_size=30, bg=0):
         self.texts.append(text)
         self.fill_rect(x, y, w, h, 0)
 

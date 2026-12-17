@@ -18,6 +18,8 @@ class TextWidget(Widget):
         self.font_size = font_size
         self.align = align
         self.padding = max(0, padding)
+        self.vcenter = False
+        self.background = 0x0000
 
     # def render(self, display):
     #     display.text(
@@ -62,6 +64,15 @@ class TextWidget(Widget):
         else:
             text_x = inner_x
 
+        # Clear the text origin as well as the new glyph area when alignment moves it.
+        if text_x > inner_x:
+            display.fill_rect(
+                inner_x, inner_y, text_x - inner_x, inner_h, self.background
+            )
+        if self.vcenter:
+            offset = max(0, (inner_h - self.font_size) // 2)
+            inner_y += offset
+            inner_h -= offset
         display.text(
             text_x,
             inner_y,
@@ -69,6 +80,7 @@ class TextWidget(Widget):
             inner_h,
             self.text,
             0xFFFF,
+            bg=self.background,
             font_size=self.font_size,
         )
 
