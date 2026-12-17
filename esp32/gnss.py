@@ -1,5 +1,6 @@
-from machine import UART
 import time
+
+from machine import UART
 
 UBX_SYNC_1 = 0xB5
 UBX_SYNC_2 = 0x62
@@ -19,7 +20,9 @@ class GNSSModule:
     # I/O helpers
     # -----------------------------
     def print(self):
-        print(f"LAT: {self.last_fix.lat}, LON: {self.last_fix.lon}, SPEED: {self.last_fix.speed}, FIX: {self.last_fix.fix}")
+        print(
+            f"LAT: {self.last_fix.lat}, LON: {self.last_fix.lon}, SPEED: {self.last_fix.speed}, FIX: {self.last_fix.fix}"
+        )
 
     # -----------------------------
     # UART DRAIN (SAFE + SIMPLE)
@@ -51,7 +54,6 @@ class GNSSModule:
         i = 0
 
         while i + 6 <= len(self.buf):
-
             # sync search
             if self.buf[i] != UBX_SYNC_1 or self.buf[i + 1] != UBX_SYNC_2:
                 i += 1
@@ -98,41 +100,32 @@ class GNSSModule:
             return
 
         def u4(o):
-            return (
-                p[o]
-                | (p[o + 1] << 8)
-                | (p[o + 2] << 16)
-                | (p[o + 3] << 24)
-            )
+            return p[o] | (p[o + 1] << 8) | (p[o + 2] << 16) | (p[o + 3] << 24)
 
         def i4(o):
             v = u4(o)
             return v - 0x100000000 if v & 0x80000000 else v
 
         fix_type = p[20]
-        if fix_type < 2:
+        if fix_type < 2 or not (p[21] & 1):  # UBX gnssFixOK
+            self.last_fix = None
             return
 
         self.last_fix = {
             "lat": i4(28) / 1e7,
             "lon": i4(24) / 1e7,
-        
             # altitude
-            "alt": i4(32) / 1000,
-        
+            "alt": i4(36) / 1000,  # height above mean sea level
             # accuracy estimates
-            "h_acc": u4(36) / 1000,   # meters
-            "v_acc": u4(40) / 1000,   # meters
-        
+            "h_acc": u4(40) / 1000,  # meters
+            "v_acc": u4(44) / 1000,  # meters
             # motion
-            "speed": u4(60) / 1000,   # m/s
-        
+            "speed": max(0, i4(60)) / 1000,  # m/s
             # heading (course over ground)
             "heading": i4(64) / 1e5,  # degrees
-        
             # quality
             "sats": p[23],
-            "fix": fix_type
+            "fix": fix_type,
         }
 
     # -----------------------------
@@ -152,11 +145,16 @@ class GNSSModule:
 
                 if self.last_fix:
                     print(
-                        "LAT:", self.last_fix["lat"],
-                        "LON:", self.last_fix["lon"],
-                        "ALT:", self.last_fix["alt"],
-                        "SATS:", self.last_fix["sats"],
-                        "FIX:", self.last_fix["fix"]
+                        "LAT:",
+                        self.last_fix["lat"],
+                        "LON:",
+                        self.last_fix["lon"],
+                        "ALT:",
+                        self.last_fix["alt"],
+                        "SATS:",
+                        self.last_fix["sats"],
+                        "FIX:",
+                        self.last_fix["fix"],
                     )
                 else:
                     print("NO FIX YET")
@@ -164,6 +162,8 @@ class GNSSModule:
             time.sleep_ms(20)
 
     def poll(self):
+        # Only report a fix parsed from newly received data on this call.
+        self.last_fix = None
         self._fill()
         self._process()
         return self.last_fix

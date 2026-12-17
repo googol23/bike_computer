@@ -50,7 +50,12 @@ class RouteWidget(Widget):
         self.dirty = True
 
     def update(self, values) -> None:
-        """It receives current (lat, lon)"""
+        """Update the marker from (lat, lon), or clear it on loss of fix."""
+        if values is None:
+            if self._last_marker_xy is not None:
+                self._last_marker_xy = None
+                self.dirty = True
+            return
         lat, lon = values
 
         if not self.screen_points:
@@ -65,6 +70,8 @@ class RouteWidget(Widget):
             self._last_marker_xy = marker_xy
             self.location_widget.update((self.x + loc_x, self.y + loc_y))
             self.dirty = True
+        else:
+            self.update(None)
 
     def update_map_scale(self) -> None:
         ruler_width_px = max(1, self.map_scale.w - 1)
@@ -193,7 +200,8 @@ class RouteWidget(Widget):
         self.location_widget.dirty = True
         self.map_scale.dirty = True
 
-        self.location_widget.render(display)
+        if self._last_marker_xy is not None:
+            self.location_widget.render(display)
         self.map_scale.render(display)
 
         self.dirty = False

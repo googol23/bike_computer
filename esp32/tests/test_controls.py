@@ -35,6 +35,7 @@ class FakeDisplay:
 class FakeRecorder:
     def __init__(self):
         self.state = RouteRecorder.READY
+        self.has_points = False
         self.calls = []
 
     def start(self):
@@ -261,7 +262,6 @@ class ControlTests(unittest.TestCase):
         navigation.streamer = previous
         navigation.nav_streamer = previous_nav
         navigation.route_widget.streamer = previous
-        navigation.elevation_widget.streamer = previous
         navigation.nav_info_widget.nav_streamer = previous_nav
 
         with patch(
@@ -285,7 +285,7 @@ class ControlTests(unittest.TestCase):
         self.assertIs(navigation.streamer, previous)
         self.assertIs(navigation.nav_streamer, previous_nav)
         self.assertIs(navigation.route_widget.streamer, previous)
-        self.assertIs(navigation.elevation_widget.streamer, previous)
+
         self.assertIs(navigation.nav_info_widget.nav_streamer, previous_nav)
 
     def test_callback_failure_logs_and_keeps_route_list_and_previous_route(self):
@@ -294,7 +294,6 @@ class ControlTests(unittest.TestCase):
         previous = Mock()
         navigation.streamer = previous
         navigation.route_widget.streamer = previous
-        navigation.elevation_widget.streamer = previous
         route_list = navigation.route_list
         route_list.routes_loaded = True
         route_list.routes = [
@@ -365,6 +364,7 @@ class ControlTests(unittest.TestCase):
         self.assertIn("Recorder: PAUSED", [label[4] for label in display.labels])
         tap(widget.buttom_pause)
         self.assertEqual(widget.buttom_pause.text.text, "Pause")
+        recorder.has_points = True
         tap(widget.buttom_stop)
         tap(widget.buttom_save)
         self.assertEqual(recorder.calls, ["start", "pause", "resume", "stop", "save"])

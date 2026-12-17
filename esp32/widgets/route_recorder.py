@@ -9,10 +9,12 @@ from .widget import Widget
 
 
 class RouteRecorderWidget(Widget):
-    def __init__(self, name, x, y, w, h, recorder: RouteRecorder):
+    def __init__(self, name, x, y, w, h, recorder: RouteRecorder, can_record=True):
         super().__init__(name, x, y, w, h)
 
         self.recorder = recorder
+        self.can_record = can_record
+        self.error = None
 
         self.visible = False
         self.dirty = True
@@ -85,10 +87,8 @@ class RouteRecorderWidget(Widget):
         self.buttom_bar.add_buttom(self.buttom_stop)
         self.buttom_bar.add_buttom(self.buttom_save)
 
-        # Information pannel
-        information_h = self.h - control_panel_h
-
         self.widgets = [self.buttom_bar]
+        self._sync_controls()
 
     def _state_text(self):
         state = self.recorder.state
@@ -103,36 +103,51 @@ class RouteRecorderWidget(Widget):
             return "STOPPED"
         elif state == RouteRecorder.SAVED:
             return "SAVED"
+        return "ERROR"
 
-        return "UNKNOWN"
+    def _sync_controls(self):
+        state = self.recorder.state
+        has_points = self.recorder.has_points
+        self.buttom_start.enabled = self.can_record and (
+            state in (RouteRecorder.READY, RouteRecorder.SAVED)
+            or (state == RouteRecorder.STOPPED and not has_points)
+        )
+        active = state in (RouteRecorder.RECORDING, RouteRecorder.PAUSED)
+        self.buttom_pause.enabled = self.buttom_stop.enabled = active
+        self.buttom_save.enabled = state == RouteRecorder.STOPPED and has_points
+        self.buttom_pause.text.set_text(
+            "Resume" if state == RouteRecorder.PAUSED else "Pause"
+        )
+
+    def show_error(self, message):
+        self.error = message
+        self._sync_controls()
+        self._mark_all_dirty()
+
+    def _apply(self, action, error):
+        try:
+            if action():
+                self.show_error(None)
+        except OSError as exc:
+            print(error, exc)
+            self.show_error(error)
 
     def _on_start(self):
-        if self.recorder.start():
-            self._mark_all_dirty()
+        self._apply(self.recorder.start, "Could not start recording")
 
     def _on_pause_resume(self):
-        if self.recorder.state == RouteRecorder.RECORDING:
-            changed = self.recorder.pause()
-
-        elif self.recorder.state == RouteRecorder.PAUSED:
-            changed = self.recorder.resume()
-
-        else:
-            changed = False
-
-        if changed:
-            self.buttom_pause.text.set_text(
-                "Resume" if self.recorder.state == RouteRecorder.PAUSED else "Pause"
-            )
-            self._mark_all_dirty()
+        action = (
+            self.recorder.resume
+            if self.recorder.state == RouteRecorder.PAUSED
+            else self.recorder.pause
+        )
+        self._apply(action, "Could not change recording state")
 
     def _on_stop(self):
-        if self.recorder.stop():
-            self._mark_all_dirty()
+        self._apply(self.recorder.stop, "Stop failed; ride kept as .part")
 
     def _on_save(self):
-        if self.recorder.save():
-            self._mark_all_dirty()
+        self._apply(self.recorder.save, "Save failed; tap Save to retry")
 
     def handle_touch(self, point, event_type):
         if not self.visible:
@@ -162,6 +177,25 @@ class RouteRecorderWidget(Widget):
             bg=self.background_color,
             font_size=16,
         )
+        message = self.error
+        if not message and not self.can_record:
+            message = "GNSS required to record"
+        elif (
+            not message
+            and self.recorder.state == RouteRecorder.STOPPED
+            and not self.recorder.has_points
+        ):
+            message = "No GPS points to save"
+        if message:
+            display.text(
+                self.x + self.padding,
+                self.y + 35,
+                self.w - 2 * self.padding,
+                54,
+                message,
+                self.text_color,
+                font_size=16,
+            )
         self.buttom_bar.render(display)
 
         self.dirty = False

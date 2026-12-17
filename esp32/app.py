@@ -20,6 +20,7 @@ from widgets import (
     ValueWidget,
 )
 from widgets.buttom import Buttom
+from widgets.text import TextWidget
 
 TFT_WIDTH = 320
 TFT_HEIGHT = 480
@@ -70,8 +71,9 @@ class AppManager:
         self._last_lat = None
         self._last_lon = None
         self._last_vel = None
-        self._last_dir = None
-        self._avg_vel = 0
+        self._last_fix_ms = None
+        self._gps_status = "GPS off"
+        self._position_source = settings.POSITION_SOURCE
         self._total_distance = 0
         self._n_points = 0
 
@@ -119,12 +121,14 @@ class AppManager:
                 margin,
                 TFT_WIDTH - 2 * margin,
                 75,
-                0,
+                None,
                 "SPEED",
                 "km/h",
                 value_font_size=48,
             )
         )
+
+        self.hud.widgets["SPEED"].set_formater(lambda speed: f"{speed:.1f}")
 
         # DISTANCE
         self.hud.add_widget(
@@ -141,6 +145,31 @@ class AppManager:
         )
 
         self.hud.widgets["DISTANCE"].set_formater(distance_formater)
+
+        self.hud.add_widget(
+            TextWidget(
+                "GPS_STATUS",
+                margin,
+                142,
+                pad_width,
+                28,
+                self._gps_status,
+                16,
+                align="center",
+            )
+        )
+        self.hud.add_widget(
+            TextWidget(
+                "REC_STATUS",
+                2 * margin + pad_width,
+                142,
+                pad_width,
+                28,
+                "Rec: Ready",
+                16,
+                align="center",
+            )
+        )
 
         # NAVIGATION
         navigation_y = 174
@@ -168,6 +197,7 @@ class AppManager:
                 navigation_width,
                 navigation_height,
                 recorder=self.recorder,
+                can_record=self._position_source == "gnss",
             )
         )
         self.hud.widgets["ROUTE_RECORDER"].close()
@@ -209,8 +239,6 @@ class AppManager:
             )
         )
 
-        self.dirty = True
-
     def _open_routes(self):
         self._show_ride_panel(False)
         navigation = self.hud.widgets["NAVIGATION"]
@@ -237,6 +265,7 @@ class AppManager:
         self.hud.tap(point)
         if self.hud.modal is not None and not self.hud.modal.route_list.visible:
             self.hud.modal = None
+        self._update_ride_status()
 
     def _clear_position_anchor(self):
         self._last_lat = None
@@ -245,76 +274,104 @@ class AppManager:
     # -----------------------------
     # GPX callback
     # -----------------------------
-    def on_gpx(self, lat, lon, vel, die):
-        """Update the dashboard with position and speed in km/h."""
+    def on_gpx(self, lat, lon, vel, fix_type):
+        """Update live data independently of the elapsed-time/distance counters."""
+        self._last_vel = vel
+        self.hud.widgets["SPEED"].update((vel,))
+        self.hud.widgets["NAVIGATION"].update((lat, lon))
         if not self.timer.is_running() or self.timer.is_paused():
-            # Do not count distance travelled while the ride timer is paused.
             self._clear_position_anchor()
             return
-
-        # avoid duplicate points
-        if lat == self._last_lat and lon == self._last_lon:
+        if (lat, lon) == (self._last_lat, self._last_lon):
             return
-
-        if self._last_lat is not None and self._last_lon is not None:
-            d = distance_2d_m(self._last_lat, self._last_lon, lat, lon)
-        else:
-            d = 0
-
-        # ignore GPS noise
-        if d > 0.001:
-            self._total_distance += d * 0.001
-
-        self._last_lat = lat
-        self._last_lon = lon
-        self._last_vel = vel
-        self._avg_vel = (self._avg_vel * self._n_points + self._last_vel) / (
-            self._n_points + 1
-        )
+        if self._last_lat is not None:
+            distance = distance_2d_m(self._last_lat, self._last_lon, lat, lon)
+            if distance >= 1:
+                self._total_distance += distance * 0.001
+        self._last_lat, self._last_lon = lat, lon
         self._n_points += 1
-
-        # self.hud.widgets["LOC"].update((self._last_lat, self._last_lon))
-        self.hud.widgets["SPEED"].update((self._last_vel,))
-
         self.hud.widgets["DISTANCE"].update((self._total_distance,))
-        self.hud.widgets["NAVIGATION"].update(
-            (
-                self._last_lat,
-                self._last_lon,
-            )
+
+    def _set_gps_status(self, status):
+        self._gps_status = status
+        self.hud.widgets["GPS_STATUS"].set_text(status)
+
+    def _update_ride_status(self):
+        widgets = self.hud.widgets
+        state = self.recorder.state
+        if state == RouteRecorder.RECORDING:
+            text = "Rec: Active" if self._gps_status == "GPS ready" else "Rec: No GPS"
+        else:
+            text = {
+                RouteRecorder.READY: "Rec: Ready",
+                RouteRecorder.PAUSED: "Rec: Paused",
+                RouteRecorder.STOPPED: "Rec: Stopped",
+                RouteRecorder.SAVED: "Rec: Saved",
+                RouteRecorder.ERROR: "Rec: Error",
+            }.get(state, "Rec: Error")
+        widgets["REC_STATUS"].set_text(text)
+        moving = (
+            self._gps_status == "GPS ready"
+            and self._last_vel is not None
+            and self._last_vel >= settings.MOVING_SPEED_KMH
         )
+        for name in ("ROUTES", "RIDE"):
+            button = widgets[name]
+            enabled = not moving or (
+                name == "RIDE" and widgets["ROUTE_RECORDER"].visible
+            )
+            if button.enabled != enabled:
+                button.enabled = enabled
+                button.dirty = True
 
-        # print(f"Total distance: {self.hud.widgets['DISTANCE'].values}, dirty: {self.hud.widgets['DISTANCE'].dirty}\n")
-        # print(f"SPEED: {self.hud.widgets['SPEED'].values}, dirty: {self.hud.widgets['SPEED'].dirty}\n")
-        # print(f"Average speed: {self.hud.widgets['AVG. SPEED'].values}, dirty: {self.hud.widgets['AVG. SPEED'].dirty}\n")
-        # print(f"NAVIGATION  dirty: {self.hud.widgets['NAVIGATION'].dirty}\n")
-        # print(f"DIR: {die}\n")
+    def _clear_live_position(self, status):
+        self._last_vel = None
+        self._clear_position_anchor()
+        self.hud.widgets["SPEED"].update((None,))
+        self.hud.widgets["NAVIGATION"].update(None)
+        self._set_gps_status(status)
+        self._update_ride_status()
 
-        # mark dirty state
-        self.dirty = True
+    def _expire_gnss_fix(self, now):
+        if (
+            self._last_fix_ms is not None
+            and time.ticks_diff(now, self._last_fix_ms) >= settings.GPS_FIX_TIMEOUT_MS
+        ):
+            self._last_fix_ms = None
+            self._clear_live_position("GPS fix lost")
 
     def _process_gnss_fix(self, fix):
         if not fix or fix["fix"] != 3 or fix["h_acc"] >= 50:
             return False
 
-        # GNSSModule reports m/s; dashboard speed and average speed use km/h.
+        self._last_fix_ms = time.ticks_ms()
+        self._set_gps_status("GPS ready")
         self.on_gpx(fix["lat"], fix["lon"], fix["speed"] * 3.6, fix["fix"])
-        self.recorder.add_point(fix)
+        try:
+            self.recorder.add_point(fix)
+        except OSError as exc:
+            print("Recording write failed:", exc)
+            self.hud.widgets["ROUTE_RECORDER"].show_error(
+                "Write failed; ride kept as .part"
+            )
+        self._update_ride_status()
         return True
 
     async def _gnss_loop(self):
         while True:
             try:
-                if not self._process_gnss_fix(self.gnss_module.poll()):
-                    print("Waiting for gnss fix...")
+                self._process_gnss_fix(self.gnss_module.poll())
             except Exception as e:
                 print("GNSS update failed:", e)
 
-            await asyncio.sleep(1)  # 1 Hz control
+            self._expire_gnss_fix(time.ticks_ms())
+            await asyncio.sleep_ms(settings.GNSS_POLL_MS)
 
     async def gnss_sim_loop(self):
-        gnss_sim = GPXStreamer("routes/arheilgen_to_ludwigsturm.gpx")
+        self._set_gps_status("Simulation")
+        gnss_sim = None
         try:
+            gnss_sim = GPXStreamer("routes/arheilgen_to_ludwigsturm.gpx")
             for i in range(gnss_sim.rcb.n - 1):
                 lat_0, lon_0, _ = gnss_sim.get_point(i)
                 lat_1, lon_1, _ = gnss_sim.get_point(i + 1)
@@ -331,8 +388,14 @@ class AppManager:
             if gnss_sim.rcb.n:
                 lat, lon, _ = gnss_sim.get_point(gnss_sim.rcb.n - 1)
                 self.on_gpx(lat, lon, 25, 2)
+        except (OSError, ValueError) as exc:
+            print("Simulation failed:", exc)
+            self._clear_live_position("Sim unavailable")
+        else:
+            self._clear_live_position("Sim finished")
         finally:
-            gnss_sim.rcb.close()
+            if gnss_sim is not None:
+                gnss_sim.rcb.close()
 
     # -----------------------------
     # UI loop (ONLY place rendering happens)
@@ -443,6 +506,13 @@ class AppManager:
             raise ValueError("Unknown position source: " + str(source))
 
         self.timer.start()
+        self._set_gps_status(
+            "Waiting for GPS"
+            if source == "gnss"
+            else "Simulation"
+            if source == "gpx_sim"
+            else "GPS off"
+        )
         asyncio.create_task(self._event_loop())
         asyncio.create_task(self._ui_loop())
         asyncio.create_task(self._touch_loop())

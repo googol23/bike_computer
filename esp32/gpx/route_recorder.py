@@ -12,6 +12,8 @@ class RouteRecorder:
     PAUSED = 2
     STOPPED = 3
     SAVED = 4
+    ERROR = 5
+
     def __init__(self, path, buffer_size=20, duplicate_m=2, tolerance_m=3):
         if buffer_size < 4 or buffer_size % 2:
             raise ValueError("buffer_size must be even and >= 4")
@@ -24,11 +26,11 @@ class RouteRecorder:
         self.buffer = []
         self.last_point = None
         self.closed = False
+        self.has_points = False
 
         self.file = None
-        
-        self.state = self.READY
 
+        self.state = self.READY
 
     def _open_file(self):
         self.file = open(self.temp_path, "w")
@@ -36,68 +38,71 @@ class RouteRecorder:
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<gpx version="1.1" creator="bike_computer" '
             'xmlns="http://www.topografix.com/GPX/1/1">\n'
-            '<trk><trkseg>\n'
+            "<trk><trkseg>\n"
         )
 
     def start(self):
-        if self.state != self.READY:
+        if self.state not in (self.READY, self.SAVED) and not (
+            self.state == self.STOPPED and not self.has_points
+        ):
             return False
-    
+
         self.buffer = []
         self.last_point = None
         self.closed = False
-    
-        self._open_file()
-    
+        self.has_points = False
+
+        try:
+            self._open_file()
+        except OSError:
+            if self.file is not None:
+                self._write_failed()
+            raise
+
         self.state = self.RECORDING
         return True
 
     def pause(self):
         if self.state != self.RECORDING:
             return False
-    
+
         self.state = self.PAUSED
         return True
 
     def resume(self):
         if self.state != self.PAUSED:
             return False
-    
+
         self.state = self.RECORDING
         return True
 
     def stop(self):
         if self.state not in (self.RECORDING, self.PAUSED):
             return False
-    
-        self._write(
-            self.buffer[i]
-            for i in self._simplify_indexes(self.buffer)
-        )
-    
+
+        try:
+            self._write(self.buffer[i] for i in self._simplify_indexes(self.buffer))
+            self.file.write("</trkseg></trk>\n</gpx>\n")
+            self.file.close()
+        except OSError:
+            self._write_failed()
+            raise
         self.buffer = []
-    
-        self.file.write("</trkseg></trk>\n</gpx>\n")
-        self.file.close()
         self.file = None
-    
+
         self.state = self.STOPPED
         return True
 
     def save(self):
-        if self.state != self.STOPPED:
+        if self.state != self.STOPPED or not self.has_points:
             return False
-    
-        try:
-            os.remove(self.path)
-        except OSError:
-            pass
-    
+
+        # Never delete a previous ride before the filesystem accepts the rename.
         os.rename(self.temp_path, self.path)
-    
+
         self.state = self.SAVED
         self.closed = True
-    
+
         return True
 
     def add_point(self, fix):
@@ -122,20 +127,33 @@ class RouteRecorder:
             return False
 
         self.buffer.append(point)
+        self.has_points = True
         if len(self.buffer) >= self.buffer_size:
-            self._flush_half()
+            try:
+                self._flush_half()
+            except OSError:
+                self._write_failed()
+                raise
 
         return True
 
     def close(self):
         if self.state == self.SAVED:
             return
-    
+
         if self.state in (self.RECORDING, self.PAUSED):
             self.stop()
-    
+
         if self.state == self.STOPPED:
             self.save()
+
+    def _write_failed(self):
+        self.state = self.ERROR
+        try:
+            self.file.close()
+        except OSError:
+            pass
+        self.file = None
 
     def _flush_half(self):
         half = self.buffer_size // 2
@@ -148,12 +166,14 @@ class RouteRecorder:
     def _write(self, points):
         for lat, lon, alt in points:
             point = (lat, lon, alt)
-            if self.last_point and self._distance(self.last_point, point) < self.duplicate_m:
+            if (
+                self.last_point
+                and self._distance(self.last_point, point) < self.duplicate_m
+            ):
                 continue
 
             self.file.write(
-                '<trkpt lat="%.7f" lon="%.7f"><ele>%.2f</ele></trkpt>\n'
-                % point
+                '<trkpt lat="%.7f" lon="%.7f"><ele>%.2f</ele></trkpt>\n' % point
             )
             self.last_point = point
 
@@ -174,9 +194,7 @@ class RouteRecorder:
             max_distance = self.tolerance_m
 
             for i in range(start + 1, end):
-                distance = perpendicular_distance(
-                    xy[i][0], xy[i][1], x1, y1, x2, y2
-                )
+                distance = perpendicular_distance(xy[i][0], xy[i][1], x1, y1, x2, y2)
                 if distance > max_distance:
                     max_distance = distance
                     farthest = i

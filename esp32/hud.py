@@ -29,5 +29,5 @@ class Hud:
 
     def render(self):
         for widget in self.widgets.values():
-            if widget.visible and widget.dirty:
+            if widget.dirty:
                 widget.render(self.display)

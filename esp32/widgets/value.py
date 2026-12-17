@@ -54,7 +54,7 @@ class ValueWidget(Widget):
             value_y_0,
             value_width_pxl,
             values_h,
-            f"{self._last_value:.2f}",
+            "--" if value is None else f"{value:.2f}",
             font_size=value_font_size,
             padding=0,
         )
@@ -81,6 +81,8 @@ class ValueWidget(Widget):
         self.formater = None
 
     def format_value(self, value):
+        if value is None:
+            return "--"
         return f"{value:.2f}" if self.formater is None else self.formater(value)
 
     def set_formater(self, formater):
@@ -90,14 +92,13 @@ class ValueWidget(Widget):
         self.dirty = True
 
     def update(self, values):
-        super().update(values)
-
-        # Extract value from values tuple updated by superclass
-        if self.values and len(self.values) > 0:
-            self._last_value = self.values[0]
-            self.value_widget.text = self.format_value(self._last_value)
-            self.value_widget.dirty = True
-            self.dirty = True
+        value = values[0]
+        if self._last_value != value:
+            self._last_value = value
+            text = self.format_value(value)
+            if text != self.value_widget.text:
+                self.value_widget.set_text(text)
+                self.dirty = True
 
     def render(self, display):
         super().render(display)

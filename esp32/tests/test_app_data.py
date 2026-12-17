@@ -43,6 +43,12 @@ class FakeTimer:
 class FakeWidget:
     def __init__(self):
         self.updates = []
+        self.enabled = True
+        self.visible = False
+        self.text = None
+
+    def set_text(self, text):
+        self.text = text
 
     def update(self, value):
         self.updates.append(value)
@@ -51,6 +57,7 @@ class FakeWidget:
 class FakeRecorder:
     def __init__(self):
         self.fixes = []
+        self.state = RouteRecorder.READY
 
     def add_point(self, fix):
         self.fixes.append(fix)
@@ -64,13 +71,28 @@ class AppDataTests(unittest.TestCase):
         self.app._last_lat = None
         self.app._last_lon = None
         self.app._last_vel = None
-        self.app._avg_vel = 0
+        self.app._gps_status = "GPS off"
+        self.app._last_fix_ms = None
+        self.clock = patch.object(
+            app_module.time, "ticks_ms", return_value=0, create=True
+        )
+        self.clock.start()
+        self.addCleanup(self.clock.stop)
         self.app._total_distance = 0
         self.app._n_points = 0
         self.app.hud = SimpleNamespace(
             widgets={
                 name: FakeWidget()
-                for name in ("SPEED", "AVG. SPEED", "DISTANCE", "NAVIGATION")
+                for name in (
+                    "SPEED",
+                    "DISTANCE",
+                    "NAVIGATION",
+                    "GPS_STATUS",
+                    "REC_STATUS",
+                    "ROUTE_RECORDER",
+                    "ROUTES",
+                    "RIDE",
+                )
             }
         )
 
@@ -85,6 +107,71 @@ class AppDataTests(unittest.TestCase):
         self.assertEqual(self.app._n_points, 1)
         self.assertTrue(self.app._process_gnss_fix(fix))
         self.assertEqual(self.app._n_points, 1)  # Duplicate coordinates.
+        self.assertTrue(self.app._process_gnss_fix(dict(fix, speed=0)))
+        self.assertEqual(self.app.hud.widgets["SPEED"].updates[-1], (0,))
+
+    def test_loss_of_fix_clears_live_data_without_bridging_distance(self):
+        fix = {"fix": 3, "h_acc": 4, "lat": 49.0, "lon": 8.0, "speed": 5}
+        self.app._process_gnss_fix(fix)
+        self.app.recorder.state = RouteRecorder.RECORDING
+        with patch.object(
+            app_module.time, "ticks_diff", lambda a, b: a - b, create=True
+        ):
+            self.app._expire_gnss_fix(app_module.settings.GPS_FIX_TIMEOUT_MS)
+        self.assertEqual(self.app.hud.widgets["GPS_STATUS"].text, "GPS fix lost")
+        self.assertEqual(self.app.hud.widgets["REC_STATUS"].text, "Rec: No GPS")
+        self.assertEqual(self.app.hud.widgets["SPEED"].updates[-1], (None,))
+        self.assertIsNone(self.app.hud.widgets["NAVIGATION"].updates[-1])
+        self.app._process_gnss_fix(dict(fix, lat=49.1))
+        self.assertEqual(self.app._total_distance, 0)
+
+    def test_poll_does_not_repeat_old_fix_and_uses_ubx_accuracy_offsets(self):
+        import importlib
+        import struct
+
+        machine = types.ModuleType("machine")
+        machine.UART = lambda *a, **k: SimpleNamespace(read=lambda: None)
+        with patch.dict(sys.modules, {"machine": machine}):
+            module = importlib.import_module("gnss")
+        receiver = module.GNSSModule(7, 6)
+        payload = bytearray(92)
+        payload[20:22] = b"\x03\x01"
+        struct.pack_into("<iII", payload, 36, 12000, 4500, 9000)
+        struct.pack_into("<i", payload, 60, 3000)
+        header = bytes((1, 7, 92, 0))
+        frame = b"\xb5\x62" + header + payload + bytes(receiver._ck(header + payload))
+        receiver.uart.read = lambda: frame
+        fix = receiver.poll()
+        self.assertEqual(
+            (fix["alt"], fix["h_acc"], fix["v_acc"], fix["speed"]), (12, 4.5, 9, 3)
+        )
+        receiver.uart.read = lambda: None
+        self.assertIsNone(receiver.poll())
+        payload[21] = 0
+        receiver._parse_nav_pvt(payload)
+        self.assertIsNone(receiver.last_fix)
+
+    def test_failed_save_preserves_previous_ride_and_allows_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ride.gpx"
+            path.write_text("previous ride")
+            recorder = RouteRecorder(str(path), buffer_size=4)
+            recorder.start()
+            self.assertTrue(recorder.stop())
+            self.assertFalse(
+                recorder.save()
+            )  # Do not replace a real ride with an empty one.
+            self.assertTrue(recorder.start())
+            recorder.add_point({"fix": 3, "lat": 49, "lon": 8, "alt": 100})
+            recorder.stop()
+            with patch("gpx.route_recorder.os.rename", side_effect=OSError("full")):
+                with self.assertRaises(OSError):
+                    recorder.save()
+            self.assertEqual(path.read_text(), "previous ride")
+            self.assertEqual(recorder.state, RouteRecorder.STOPPED)
+            self.assertTrue(Path(recorder.temp_path).exists())
+            self.assertTrue(recorder.save())
+            self.assertIn("trkpt", path.read_text())
 
     def test_real_recorder_path_with_synthetic_valid_fixes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -223,7 +310,10 @@ class AppDataTests(unittest.TestCase):
         self.assertTrue(route.closed)
         self.assertEqual(app._n_points, 3)
         self.assertEqual(app.recorder.fixes, [])
-        self.assertEqual(app.hud.widgets["NAVIGATION"].updates[-1], (49.1, 8.1))
+        self.assertEqual(
+            app.hud.widgets["NAVIGATION"].updates[-2:], [(49.1, 8.1), None]
+        )
+        self.assertEqual(app.hud.widgets["GPS_STATUS"].text, "Sim finished")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,9 @@
 # Position source: "none" (default), "gnss" (UART), or "gpx_sim" (sample route).
 # Simulation updates the dashboard only; it does not record a ride.
 POSITION_SOURCE = "none"
+GNSS_POLL_MS = 250
+GPS_FIX_TIMEOUT_MS = 3000
+MOVING_SPEED_KMH = 3
 
 # Two stable samples debounce contact and release.
 TOUCH_POLL_MS = 25

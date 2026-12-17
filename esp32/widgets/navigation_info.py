@@ -1,5 +1,6 @@
 from arrow_sprites import SIGN_TO_FILE, ArrowSprites
 from gpx.navigation import NavigationStreamer
+from gpx.utils import distance_2d_m
 
 from .area import AreaWidget
 from .text import TextWidget
@@ -14,6 +15,8 @@ class NavigationInfoWidget(Widget):
         super().__init__(name, x, y, w, h)
 
         self.nav_streamer: NavigationStreamer | None = None
+        self.position_status = None
+        self._sign = None
 
         margin = 2
 
@@ -36,8 +39,19 @@ class NavigationInfoWidget(Widget):
 
         self.arrow_sprite_y = self.y + self.h - self.ARROW_HEIGHT - margin
 
+        distance_h = 24 if text_h >= 48 else 0
+        self.distance = TextWidget(
+            "NavInfo.distance", text_x, text_y, text_w, distance_h, "", 24, padding=0
+        )
+        self.distance.dirty = False
         self.desc = TextWidget(
-            "NavInfo.desc", text_x, text_y, text_w, text_h, "No route selected", 24
+            "NavInfo.desc",
+            text_x,
+            text_y + distance_h,
+            text_w,
+            text_h - distance_h,
+            "No route selected",
+            16,
         )
 
         self.widgets = [
@@ -53,8 +67,12 @@ class NavigationInfoWidget(Widget):
         ]
 
     def update(self, values):
+        sign = None
+        distance_text = ""
         if self.nav_streamer is None:
             text = "No route selected"
+        elif self.position_status is not None:
+            text = self.position_status
         else:
             instruction = self.nav_streamer.get_current()
             if instruction is None:
@@ -65,23 +83,32 @@ class NavigationInfoWidget(Widget):
                 )
             else:
                 text = instruction.get("desc") or "Instruction unavailable"
+                sign = instruction.get("sign")
+                if values is not None and "lat" in instruction and "lon" in instruction:
+                    metres = distance_2d_m(
+                        values[0], values[1], instruction["lat"], instruction["lon"]
+                    )
+                    distance_text = (
+                        f"{metres / 1000:.1f} km"
+                        if metres >= 1000
+                        else f"{int((metres + 5) // 10) * 10} m"
+                    )
 
-        self.desc.text = text
-        # Clearing the entire panel also removes an arrow from the previous instruction.
-        self.widgets[0].dirty = True
-        self.desc.dirty = True
-        self.dirty = True
+        if sign != self._sign or text != self.desc.text:
+            self._sign = sign
+            self.desc.set_text(text)
+            self.widgets[0].dirty = True
+            self.desc.dirty = True
+        self.distance.set_text(distance_text)
+        self.dirty = self.dirty or self.widgets[0].dirty or self.distance.dirty
 
     def render(self, display):
+        redraw_arrow = self.widgets[0].dirty
         super().render(display)
-
-        if not self.show_arrow or self.nav_streamer is None:
-            return
-        instruction = self.nav_streamer.get_current()
-        if instruction is None:
-            return
-        sign = instruction.get("sign")
-        if sign not in SIGN_TO_FILE:
+        if self.distance.dirty or (redraw_arrow and self.distance.text):
+            self.distance.render(display)
+        sign = self._sign
+        if not redraw_arrow or not self.show_arrow or sign not in SIGN_TO_FILE:
             return
         try:
             arrow = ArrowSprites(display, sign)

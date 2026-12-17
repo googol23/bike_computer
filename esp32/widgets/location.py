@@ -1,5 +1,6 @@
 from .widget import Widget
 
+
 class LocationWidget(Widget):
     def __init__(self, name, x, y, w, h, color=0xFFFF):
         super().__init__(name, x, y, w, h)
@@ -12,7 +13,7 @@ class LocationWidget(Widget):
         Example: route widget provide the display
             coordinates for location based on current route render
         """
-        print(f"Updating {self.name} with {values}")
+
         self.x, self.y = values
         self.dirty = True
 

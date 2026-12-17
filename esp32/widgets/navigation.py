@@ -1,10 +1,8 @@
-from events import EventType
 from gpx.navigation import NavigationStreamer
 from gpx.route_cache import RouteEntry
 from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m
 
-from .elevation import ElevationWidget
 from .navigation_info import NavigationInfoWidget
 from .route import RouteWidget
 from .route_list import RouteListWidget
@@ -26,11 +24,6 @@ class NavigationWidget(Widget):
 
         margin = 5
 
-        elevation_panel_x = self.x
-        elevation_panel_y = self.y
-        elevation_panel_w = self.w
-        elevation_panel_h = 60
-
         route_panel_x = self.x
         route_panel_y = self.y
         route_panel_w = self.w // 2
@@ -40,14 +33,6 @@ class NavigationWidget(Widget):
         nav_info_panel_y = self.y
         nav_info_panel_w = self.w - route_panel_w - margin
         nav_info_panel_h = route_panel_h
-
-        self.elevation_widget = ElevationWidget(
-            "elv",
-            elevation_panel_x,
-            elevation_panel_y,
-            elevation_panel_w,
-            elevation_panel_h,
-        )
 
         self.route_widget = RouteWidget(
             "route", route_panel_x, route_panel_y, route_panel_w, route_panel_h
@@ -61,10 +46,8 @@ class NavigationWidget(Widget):
             nav_info_panel_h,
         )
 
-        self.widgets = [
-            self.route_widget,
-            self.nav_info_widget,
-        ]
+        self.widgets = [self.route_widget, self.nav_info_widget]
+        self.nav_info_widget.position_status = "Waiting for GPS"
 
         # Ensure the area is clear at least the very first the widget is drawn
         # or whenever the area is reaused by childern
@@ -82,6 +65,8 @@ class NavigationWidget(Widget):
     def open(self):
         super().open()
         self.clear_before_render = True
+        if self.last_lat is not None:
+            self.route_widget.update((self.last_lat, self.last_lon))
 
     def start_navigation(self, route: RouteEntry):
         print(f"[DEBUG] Starting navigation for {route.name}")
@@ -116,8 +101,9 @@ class NavigationWidget(Widget):
         try:
             candidate = GPXStreamer(gpx_path)
             candidate.get_next_d_km(self.last_lat, self.last_lon, self.scale)
-            candidate.get_elevation_profile()
             nav_streamer = candidate.stream_navigation()
+            if self.last_lat is not None:
+                nav_streamer.update_position(self.last_lat, self.last_lon)
         except Exception:
             if candidate is not None:
                 candidate.rcb.close()
@@ -125,9 +111,10 @@ class NavigationWidget(Widget):
 
         previous = self.streamer
         self.route_widget.set_streamer(candidate)
-        self.elevation_widget.set_streamer(candidate)
         self.nav_info_widget.nav_streamer = nav_streamer
-        self.nav_info_widget.update(None)
+        position = None if self.last_lat is None else (self.last_lat, self.last_lon)
+        self.route_widget.update(position)
+        self.nav_info_widget.update(position)
         self.streamer = candidate
         self.nav_streamer = nav_streamer
 
@@ -148,60 +135,39 @@ class NavigationWidget(Widget):
         )
 
         self.route_widget.project_to_screen()
-        self.elevation_widget.project_to_screen()
-
-        if self.last_lat is not None and self.last_lon is not None:
-            self.route_widget.update((self.last_lat, self.last_lon))
-            self.elevation_widget.update((self.last_lat, self.last_lon))
-
+        self.route_widget.update((self.last_lat, self.last_lon))
         self.route_widget.dirty = True
-        self.elevation_widget.dirty = True
         self.dirty = True
 
     def update(self, values):
+        map_visible = self.visible and not self.route_list.visible
         if values is None:
-            return
-
-        lat, lon = values
-
-        self.last_lat = lat
-        self.last_lon = lon
-
-        self.route_widget.update((lat, lon))
-        self.elevation_widget.update((lat, lon))
-
-        if self.nav_streamer is not None and self.nav_streamer.update_position(
-            lat, lon
-        ):
-            print(
-                f"[DEBUG] New navigation instructions: {self.nav_streamer.get_current()}"
+            self.last_lat = self.last_lon = None
+            self.nav_info_widget.position_status = "Waiting for GPS"
+            self.route_widget.update(None)
+        else:
+            lat, lon = values
+            first_fix = self.last_lat is None
+            unchanged = lat == self.last_lat and lon == self.last_lon
+            self.last_lat, self.last_lon = lat, lon
+            self.nav_info_widget.position_status = None
+            if self.nav_streamer is not None and not unchanged:
+                self.nav_streamer.update_position(lat, lon)
+            if map_visible:
+                if (
+                    self.streamer is not None
+                    and self.streamer.gpx_pts
+                    and not unchanged
+                ):
+                    end_lat, end_lon, _ = self.streamer.gpx_pts[-1]
+                    if first_fix or distance_2d_m(lat, lon, end_lat, end_lon) < 15:
+                        self._reload_visible_route()
+                self.route_widget.update(values)
+        self.nav_info_widget.update(values)
+        if map_visible:
+            self.dirty = (
+                self.dirty or self.route_widget.dirty or self.nav_info_widget.dirty
             )
-            self.nav_info_widget.update(None)
-
-        if (
-            self.streamer is not None
-            and self.streamer.gpx_pts
-            and distance_2d_m(
-                self.streamer.gpx_pts[-1][0],
-                self.streamer.gpx_pts[-1][1],
-                lat,
-                lon,
-            )
-            < 1
-        ):
-            self.streamer.get_next_d_km(
-                lat,
-                lon,
-                self.scale,
-            )
-
-            self.route_widget.project_to_screen()
-            self.elevation_widget.project_to_screen()
-
-            self.route_widget.update((lat, lon))
-            self.elevation_widget.update((lat, lon))
-
-        self.dirty = True
 
     def render(self, display):
         if not self.visible or not self.dirty:
@@ -213,14 +179,12 @@ class NavigationWidget(Widget):
             return
 
         if self.clear_before_render:
-            print("Clearing navigation widget background")
-
             display.fill_rect(
                 self.x,
                 self.y,
                 self.w,
                 self.h,
-                0xFFFF,
+                0x0000,
             )
 
             self.clear_before_render = False

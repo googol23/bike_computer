@@ -1,5 +1,6 @@
 from .widget import Widget
 
+
 class AlarmWidget(Widget):
     def __init__(self, name, x, y, w, h, alarms_manager):
         super().__init__(name, x, y, w, h)
@@ -65,6 +66,11 @@ class AlarmWidget(Widget):
             self.visible = False
             self.dirty = True
             self._show_next()
+
+    def touch_target(self, point):
+        if self.visible and self.contains_point(point):
+            return self
+        return None
 
     def handle_touch(self, point, event_type):
         """

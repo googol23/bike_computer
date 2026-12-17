@@ -160,6 +160,23 @@ class NavigationDisplayTests(unittest.TestCase):
         self.assertEqual(display.texts[-1], "Instruction unavailable")
         self.assertFalse(any(display.buffer))
 
+    def test_distance_is_live_and_lost_position_clears_old_arrow(self):
+        display = FakeDisplay()
+        widget = NavigationInfoWidget("nav", 10, 10, 150, 200)
+        widget.nav_streamer = FakeNavigation(
+            [{"desc": "Turn", "sign": 0, "lat": 0, "lon": 0}]
+        )
+        widget.update((0.001, 0))
+        widget.render(display)
+        self.assertEqual(display.texts[-1], "110 m")
+        self.assertTrue(any(display.buffer))
+        widget.position_status = "Waiting for GPS"
+        widget.update(None)
+        widget.render(display)
+        self.assertIn("Waiting for GPS", display.texts)
+        self.assertEqual(widget.distance.text, "")
+        self.assertFalse(any(display.buffer))
+
     def test_small_panel_only_renders_text(self):
         display = FakeDisplay()
         widget = NavigationInfoWidget("nav", 0, 0, 100, 100)
