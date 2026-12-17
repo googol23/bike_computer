@@ -1,9 +1,10 @@
-from .widget import Widget
-from .map_scale import MapScale
-from .location import LocationWidget
-
 from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m
+
+from .location import LocationWidget
+from .map_scale import MapScale
+from .widget import Widget
+
 
 class RouteWidget(Widget):
     def __init__(
@@ -29,6 +30,7 @@ class RouteWidget(Widget):
         self.offset_x = 0
         self.offset_y = 0
 
+        self._last_marker_xy = None
         self.screen_points: list[tuple[int, int]] = self.project_to_screen()
 
         scale_width = max(1, w // 4)
@@ -40,10 +42,7 @@ class RouteWidget(Widget):
             value=0,
         )
 
-        self.widgets = [
-            self.location_widget,
-            self.map_scale
-        ]
+        self.widgets = [self.location_widget, self.map_scale]
 
     def set_streamer(self, streamer: GPXStreamer) -> None:
         self.streamer = streamer
@@ -60,63 +59,62 @@ class RouteWidget(Widget):
         loc_x, loc_y = self.project_point(lat, lon)
 
         if 0 <= loc_x < self.w and 0 <= loc_y < self.h:
+            marker_xy = (loc_x, loc_y)
+            if marker_xy == self._last_marker_xy:
+                return
+            self._last_marker_xy = marker_xy
             self.location_widget.update((self.x + loc_x, self.y + loc_y))
-
             self.dirty = True
 
     def update_map_scale(self) -> None:
         ruler_width_px = max(1, self.map_scale.w - 1)
-    
-        ruler_distance_m = (
-            ruler_width_px
-            * self.meters_per_pixel_x()
-        )
-    
+
+        ruler_distance_m = ruler_width_px * self.meters_per_pixel_x()
+
         self.map_scale.set_scale(ruler_distance_m / 1000.0)
-    
+
     def meters_per_pixel_x(self) -> float:
         lon_range = self.max_lon - self.min_lon
-    
+
         if lon_range <= 0 or self.scale <= 0:
             return 0.0
-    
+
         center_lat = (self.min_lat + self.max_lat) * 0.5
-    
+
         distance_m = distance_2d_m(
             center_lat,
             self.min_lon,
             center_lat,
             self.max_lon,
         )
-    
+
         displayed_pixels = lon_range * self.scale
-    
+
         if displayed_pixels <= 0:
             return 0.0
-    
+
         return distance_m / displayed_pixels
-    
-    
+
     def meters_per_pixel_y(self) -> float:
         lat_range = self.max_lat - self.min_lat
-    
+
         if lat_range <= 0 or self.scale <= 0:
             return 0.0
-    
+
         center_lon = (self.min_lon + self.max_lon) * 0.5
-    
+
         distance_m = distance_2d_m(
             self.min_lat,
             center_lon,
             self.max_lat,
             center_lon,
         )
-    
+
         displayed_pixels = lat_range * self.scale
-    
+
         if displayed_pixels <= 0:
             return 0.0
-    
+
         return distance_m / displayed_pixels
 
     def project_point(self, lat, lon):
@@ -141,14 +139,13 @@ class RouteWidget(Widget):
 
         pts = self.streamer.gpx_pts
 
-        lats = [p[0] for p in pts]
-        lons = [p[1] for p in pts]
-
-        self.min_lat = min(lats)
-        self.max_lat = max(lats)
-
-        self.min_lon = min(lons)
-        self.max_lon = max(lons)
+        self.min_lat = self.max_lat = pts[0][0]
+        self.min_lon = self.max_lon = pts[0][1]
+        for lat, lon, _ in pts:
+            self.min_lat = min(self.min_lat, lat)
+            self.max_lat = max(self.max_lat, lat)
+            self.min_lon = min(self.min_lon, lon)
+            self.max_lon = max(self.max_lon, lon)
 
         lat_range = self.max_lat - self.min_lat
         lon_range = self.max_lon - self.min_lon
@@ -177,7 +174,7 @@ class RouteWidget(Widget):
         self.offset_y = (self.h - route_h) * 0.5
 
         self.screen_points = [self.project_point(lat, lon) for lat, lon, _ in pts]
-
+        self._last_marker_xy = None
         self.update_map_scale()
 
         return self.screen_points
@@ -195,8 +192,8 @@ class RouteWidget(Widget):
         # The background clear invalidated both child widgets.
         self.location_widget.dirty = True
         self.map_scale.dirty = True
-    
+
         self.location_widget.render(display)
         self.map_scale.render(display)
-        
+
         self.dirty = False

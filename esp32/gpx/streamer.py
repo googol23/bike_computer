@@ -4,9 +4,8 @@ import struct
 from .navigation import NavigationStreamer
 from .os_extensions import file_exists
 from .route_cache import RouteCache, RouteCacheBinary, route_cache_signature
-from .utils import compute_file_hash
+from .utils import compute_file_hash, distance_2d_m
 
-from .utils import distance_2d_m
 
 class GPXStreamer:
     """
@@ -67,7 +66,7 @@ class GPXStreamer:
     """
 
     def __init__(self, gpx_path):
-        print('New route for: ', gpx_path)
+        print("New route for: ", gpx_path)
         self.gpx_path = gpx_path
         self.route_name = gpx_path.split("/")[-1].replace(".gpx", "")
         self.bin_path = "/cache/routes/" + self.route_name + ".bin"
@@ -79,13 +78,11 @@ class GPXStreamer:
         self.rcb = RouteCacheBinary()
         self.rcb.load_route(self.bin_path)
 
-        self.gpx_pts:list[tuple[float,float,float]] = []
+        self.gpx_pts: list[tuple[float, float, float]] = []
         self.elevation_profile: list[tuple[float, float]] = []
 
         self.is_cache_valid = False
-
-        
-
+        self._elevation_profile_full_route = None
 
     def closest_segment_endpoint(self, lat, lon):
         """
@@ -95,85 +92,90 @@ class GPXStreamer:
             end_lon,
             dist2
         """
-    
+
         best_dist2 = 1e30
         best_idx = -1
 
-        lat_i = lat*1e7
-        lon_i = lon*1e7
+        lat_i = lat * 1e7
+        lon_i = lon * 1e7
 
+        if self.rcb.n > 1:
+            ax, ay, _ = self.rcb.get_point(0)
         for i in range(self.rcb.n - 1):
-    
-            ax, ay, _ = self.rcb.get_point(i)
             bx, by, _ = self.rcb.get_point(i + 1)
-    
+
             abx = bx - ax
             aby = by - ay
-    
+
             apx = lat_i - ax
             apy = lon_i - ay
-    
+
             ab_len2 = abx * abx + aby * aby
-    
+
             if ab_len2 == 0:
+                ax, ay = bx, by
                 continue
-    
+
             # projection factor
             t = (apx * abx + apy * aby) / ab_len2
-    
+
             # clamp to segment
             if t < 0:
                 t = 0
             elif t > 1:
                 t = 1
-    
+
             # projected point on segment
             proj_lat = ax + t * abx
             proj_lon = ay + t * aby
-    
+
             dx = lat_i - proj_lat
             dy = lon_i - proj_lon
-    
+
             dist2 = dx * dx + dy * dy
-    
+
             if dist2 < best_dist2:
                 best_dist2 = dist2
                 best_idx = i + 1
-    
+            ax, ay = bx, by
+
         if best_idx < 0:
             return None
-    
-        end_lat, end_lon, _ = self.rcb.get_point(best_idx)
-    
-        return (
-            best_idx,
-            end_lat,
-            end_lon,
-            best_dist2
-        )
 
-    def get_elevation_profile(self, full_route:bool = True) -> list[tuple[float, float]]:
-        if not self.is_cache_valid:
+        end_lat, end_lon, _ = self.rcb.get_point(best_idx)
+
+        return (best_idx, end_lat, end_lon, best_dist2)
+
+    def get_elevation_profile(
+        self, full_route: bool = True
+    ) -> list[tuple[float, float]]:
+        if not self.is_cache_valid or self._elevation_profile_full_route != full_route:
             self.elevation_profile.clear()
 
             d = 0
             if not full_route:
                 for i, (lat, lon, elv) in enumerate(self.gpx_pts):
-                    last_lat, last_lon, _ = self.gpx_pts[0] if i == 0 else self.gpx_pts[i-1]
+                    last_lat, last_lon, _ = (
+                        self.gpx_pts[0] if i == 0 else self.gpx_pts[i - 1]
+                    )
                     d += distance_2d_m(last_lat, last_lon, lat, lon)
-                    self.elevation_profile.append((d,elv))
+                    self.elevation_profile.append((d, elv))
             else:
-                self.elevation_profile.append((0,self.rcb.get_point(0)[2]))
-                for i in range(1,self.rcb.n):
-                    last_lat, last_lon, _ = self.rcb.get_point(i-1)
+                last_lat, last_lon, first_elv = self.rcb.get_point(0)
+                self.elevation_profile.append((0, first_elv))
+                for i in range(1, self.rcb.n):
                     lat, lon, elv = self.rcb.get_point(i)
-                    d += distance_2d_m(last_lat / 1e7, last_lon / 1e7, lat / 1e7, lon / 1e7)
-                    self.elevation_profile.append((d,elv))
+                    d += distance_2d_m(
+                        last_lat / 1e7, last_lon / 1e7, lat / 1e7, lon / 1e7
+                    )
+                    self.elevation_profile.append((d, elv))
+                    last_lat, last_lon = lat, lon
 
+            self._elevation_profile_full_route = full_route
             self.is_cache_valid = True
 
         return self.elevation_profile
-            
+
     def stream_navigation(self) -> NavigationStreamer:
         """
         Return a NavigationStreamer for this route. The streamer will load nav
@@ -233,33 +235,27 @@ class GPXStreamer:
             lon /= 1e7
         self.gpx_pts = self.rcb.get_next_d_km(lat, lon, d)[0]
 
-        # Invalidate elevation profile cache
-        self.is_cache_valid = False
-        
+        # Only a partial profile depends on the current point window.
+        if self._elevation_profile_full_route is False:
+            self.is_cache_valid = False
+
         return self.gpx_pts
 
     def get_route_info(self) -> dict:
         return {
             "point_count": self.rcb.n,
-    
             "distance_m": self.rcb.total_distance_m,
-            "distance_km": (
-                self.rcb.total_distance_m / 1000.0
-            ),
-    
-            "elevation_gain_m": (
-                self.rcb.total_ascent_m
-            ),
-    
+            "distance_km": (self.rcb.total_distance_m / 1000.0),
+            "elevation_gain_m": (self.rcb.total_ascent_m),
             "min_elevation_m": self.rcb.min_elv,
             "max_elevation_m": self.rcb.max_elv,
-    
             "min_lat": self.rcb.min_lat / 1e7,
             "max_lat": self.rcb.max_lat / 1e7,
             "min_lon": self.rcb.min_lon / 1e7,
             "max_lon": self.rcb.max_lon / 1e7,
         }
-        
+
+
 def test_navigation_streamer(gpx_path="routes/arheilgen_to_Barcelona.gpx", step=2):
     """
     Simple test that:

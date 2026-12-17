@@ -234,6 +234,16 @@ class RoutePreviewWidget(Widget):
         offset_y = preview_y + (preview_h - route_h) * 0.5
 
         projected = []
+        last_pixel = None
+        candidates = []
+        center_distance = 0
+
+        def append_run():
+            last_index = -1
+            for index, point in sorted(candidates):
+                if index != last_index:
+                    projected.append(point)
+                    last_index = index
 
         for i in range(rcb.n):
             lat_i, lon_i, elevation = rcb.get_point(i)
@@ -245,13 +255,31 @@ class RoutePreviewWidget(Widget):
 
             y = offset_y + (max_lat - lat) * scale
 
-            projected.append(
-                (
-                    x,
-                    y,
-                    elevation,
-                )
-            )
+            pixel = (int(round(x)), int(round(y)))
+            point = (x, y, elevation)
+            distance = (x - pixel[0]) ** 2 + (y - pixel[1]) ** 2
+            if pixel != last_pixel:
+                if candidates:
+                    append_run()
+                # Entry, last three, x extremes and nearest pixel center.
+                # A run's late points can change RDP's choice even within one pixel.
+                # Keep route order with bounded storage per run.
+                candidates = [(i, point)] * 7
+                center_distance = distance
+                last_pixel = pixel
+            else:
+                candidates[6] = candidates[5]
+                candidates[5] = candidates[1]
+                candidates[1] = (i, point)
+                if x < candidates[2][1][0]:
+                    candidates[2] = (i, point)
+                if x > candidates[3][1][0]:
+                    candidates[3] = (i, point)
+                if distance < center_distance:
+                    candidates[4] = (i, point)
+                    center_distance = distance
+
+        append_run()
 
         simplified = rdp(
             projected,

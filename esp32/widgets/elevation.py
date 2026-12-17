@@ -22,6 +22,7 @@ class ElevationWidget(Widget):
         self.offset_x = self.padding
         self.offset_y = self.padding
 
+        self._last_marker_xy = None
         self.screen_points: list[tuple[int, int]] = self.project_to_screen()
 
     def set_streamer(self, streamer: GPXStreamer) -> None:
@@ -53,6 +54,10 @@ class ElevationWidget(Widget):
         d_at_closest, elv_at_closest = profile[idx_closest]
 
         local_x, local_y = self.project_point(d_at_closest, elv_at_closest)
+        marker_xy = (local_x, local_y)
+        if marker_xy == self._last_marker_xy:
+            return
+        self._last_marker_xy = marker_xy
         self.location_widget.update(
             (self.x + local_x, self.y + local_y - 2 * self.location_widget.h)
         )
@@ -81,6 +86,7 @@ class ElevationWidget(Widget):
         return int(x), int(y)
 
     def project_to_screen(self, padding=10):
+        self._last_marker_xy = None
         self.screen_points = []
         if self.streamer is None or self.streamer.rcb.n == 0:
             self.distance = 0
@@ -118,15 +124,13 @@ class ElevationWidget(Widget):
                 else self.h // 2
             )
 
-            self.screen_points.append((int(x), int(y)))
-
-        filtered = [self.screen_points[0]]
-        for x, y in self.screen_points[1:]:
-            px, py = filtered[-1]
-
-            if abs(x - px) >= 3 or abs(y - py) >= 3:
-                filtered.append((x, y))
-        self.screen_points = filtered
+            point = (int(x), int(y))
+            if not self.screen_points:
+                self.screen_points.append(point)
+            else:
+                px, py = self.screen_points[-1]
+                if abs(point[0] - px) >= 3 or abs(point[1] - py) >= 3:
+                    self.screen_points.append(point)
 
         print(f"Total number of points elevation profile{len(self.screen_points)}")
 
