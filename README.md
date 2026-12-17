@@ -1,8 +1,8 @@
 # Bike Computer
 
-A work-in-progress bike computer for an **ESP32-S3 N16R8** running MicroPython. The firmware combines a 320 × 480 ST7796 touchscreen dashboard with GPX route selection, route previews and navigation instructions, ride statistics, alarms, and a GPX ride recorder. Drivers for UBX GNSS, an HTU21 sensor, and BQ25185 charger status are included.
+A work-in-progress bike computer for an **ESP32-S3 N16R8** running MicroPython. The firmware combines a 320 × 480 ST7796 touchscreen dashboard with GPX route selection, a glanceable turn-and-speed dashboard, route previews, reminders, and a GPX ride recorder. Drivers for UBX GNSS, an HTU21 sensor, and BQ25185 charger status are included.
 
-> **Current behavior:** The UI, touch handling, and alarms run at startup. `esp32/settings.py` sets `POSITION_SOURCE = "none"` by default, so speed, distance, position-driven navigation, and recording do not receive automatic location updates. Set it to `"gnss"` for physical GNSS or `"gpx_sim"` for a finite sample-route dashboard simulation (which does **not** record a ride). Sensor reading and BLE remain inactive.
+> **Current behavior:** The UI, touch handling, and reminders run at startup. `esp32/settings.py` sets `POSITION_SOURCE = "none"` by default; the dashboard shows `GPS off` and `--` for speed, and recording is disabled. Set it to `"gnss"` for physical GNSS or `"gpx_sim"` for a finite sample-route dashboard simulation (which does **not** record a ride). Sensor reading and BLE remain inactive.
 
 ## Hardware
 
@@ -24,21 +24,22 @@ The active wiring is defined in [`esp32/config.py`](esp32/config.py); check it a
 
 1. Flash an appropriate MicroPython image for your board, if one is not already installed. Confirm the board, flash layout, PSRAM, and serial port before flashing; the upload script **does not flash firmware**.
 2. Install host tools: `mpremote` (`python -m pip install mpremote`), plus `bash`, `sha256sum`, and `picocom` for the provided deployment script.
-3. Review `esp32/config.py` and connect the hardware. From `esp32/`, adjust the `device=/dev/ttyACM0` setting in `upload_run.sh` if your serial port differs.
+3. Review `esp32/config.py` and connect the hardware. Use `mpremote connect list` to identify the serial port. The script defaults to `/dev/ttyACM0`; override it with `DEVICE` if needed.
 4. From the firmware directory, run:
 
    ```bash
    cd esp32
-   bash upload_run.sh
+   FORCE_UPLOAD=1 bash upload_run.sh
    ```
 
-The script uploads its explicit list of files and directories (including navigation sprites) to the device filesystem, skips unchanged entries using `.mpremote_hashes`, resets the board, then opens `picocom` at 115200 baud. Run it **from `esp32/`** because its paths are relative to the working directory. It uploads `dev_controler/htu21/htu21.py` as `htu21.py` on the device, matching the import in `main.py`. Check that the required `routes/` directory is available on the device: it is used by the route list and recorder. For upload troubleshooting, consult [`PROJECT.md`](PROJECT.md).
+Run the script **from `esp32/`**. It uploads the firmware, routes, navigation sprites, and host-prepared route caches, then resets the board and opens `picocom` at 115200 baud. Use `MONITOR=0` to reset and exit without opening a monitor. Leave `FORCE_UPLOAD=1` off for normal incremental uploads; keep it for a fresh or erased board. The upload skips `routes/ride.gpx` so it won't overwrite a saved ride. See [`PROJECT.md`](PROJECT.md) for the hardware checklist.
 
 ## Routes and controls
 
-- GPX files go in `esp32/routes/` and are uploaded by the script. The navigation screen has a route list: long-press the navigation area to open it, tap a route to preview it, then tap `Go` to load it (`X` closes the list; `<`/`>` change pages). A tap on the route panel cycles map scales (50 m, 100 m, 500 m).
-- A left swipe across the navigation area switches to the recorder panel; a right swipe there returns to navigation. The recorder shows its current state and has start, pause/resume, stop, and save controls; saving writes `routes/ride.gpx`, but it will contain ride points **only if location fixes have been supplied**.
-- GPX track points and route instructions are cached on-device as `cache/routes/<name>.bin`, `.nav`, and `.sha256` when a route is loaded. Instruction display depends on GPX route-point (`<rtept>`) data; a track-only GPX can still provide a route trace. Cache creation needs writable device storage.
+- While stopped, tap **Routes**, choose a GPX, and tap **Go** after its preview appears. **Prev** and **Next** change pages; **Back** also cancels preparation. GPX files go in `esp32/routes/` before upload. The main dashboard shows a route trace, next-turn arrow, and approximate straight-line distance to the maneuver; it does not calculate reroutes.
+- Tap **Ride** for recording and brightness controls, then **Dashboard** to go back. Brightness cycles through 30%, 65%, and 100%. With a valid GNSS fix reporting motion, route and ride controls are disabled and the dashboard returns automatically. Without a fix the device can't detect motion, so use these controls only while stopped.
+- With `POSITION_SOURCE = "gnss"`, the recorder can start while waiting for a fix, but it shows `Rec: No GPS` until fixes arrive. Stop and save to write `routes/ride.gpx` via a `.part` file. Empty rides aren't saved; a successful save replaces the previous `ride.gpx`, so export it before saving another ride if you want to keep it.
+- Deployment prepares `<name>.bin`, `.nav`, and `.sha256` caches on the host. The device validates them against the GPX and can rebuild them while keeping touch responsive. Turn instructions need `<rtept>` data; a track-only GPX can still show a route trace.
 - `route_gen/gpx_downloader.py` converts GraphHopper route JSON into a GPX track and instruction-bearing route. Its current `__main__` reads a local `route.json`; the live API call is commented out. `route_gen/route_gen.py` is a separate OpenRouteService/Overpass experiment, not the on-device GPX upload workflow. These desktop scripts have their own Python dependencies and API-key configuration; keep credentials private.
 
 ## Project layout
