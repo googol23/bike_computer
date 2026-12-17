@@ -224,3 +224,6 @@ esp32/*.md
 /token
 .mpremote_hashes
 .mpremote_hashes.tmp
+/esp32/.route-cache-upload/
+/esp32/routes/ride.gpx
+/esp32/routes/ride.gpx.part

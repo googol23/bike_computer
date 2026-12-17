@@ -1,3 +1,5 @@
+import asyncio
+
 from gpx.navigation import NavigationStreamer
 from gpx.route_cache import RouteEntry
 from gpx.streamer import GPXStreamer
@@ -10,7 +12,7 @@ from .widget import Widget
 
 
 class NavigationWidget(Widget):
-    def __init__(self, name, x, y, w, h):
+    def __init__(self, name, x, y, w, h, async_routes=False):
         super().__init__(name, x, y, w, h)
 
         self.visible = True
@@ -60,6 +62,8 @@ class NavigationWidget(Widget):
             w,
             h,
             on_route_selected=self.start_navigation,
+            on_route_selected_async=self.load_prepared_route if async_routes else None,
+            on_changed=self.route_list_changed,
         )
 
     def open(self):
@@ -109,6 +113,32 @@ class NavigationWidget(Widget):
                 candidate.rcb.close()
             raise
 
+        self._apply_route(candidate, nav_streamer)
+
+    async def load_prepared_route(self, route):
+        candidate = None
+        steps = None
+        applied = False
+        try:
+            candidate = GPXStreamer(route.gpx_path, cache_prepared=True)
+            nav_streamer = NavigationStreamer(
+                route.gpx_path, auto_build=False, load_now=False
+            )
+            steps = nav_streamer.read_nav_steps()
+            for _ in steps:
+                await asyncio.sleep_ms(0)
+            candidate.get_next_d_km(self.last_lat, self.last_lon, self.scale)
+            if self.last_lat is not None:
+                nav_streamer.update_position(self.last_lat, self.last_lon)
+            self._apply_route(candidate, nav_streamer)
+            applied = True
+        finally:
+            if steps is not None:
+                steps.close()
+            if candidate is not None and not applied:
+                candidate.rcb.close()
+
+    def _apply_route(self, candidate, nav_streamer):
         previous = self.streamer
         self.route_widget.set_streamer(candidate)
         self.nav_info_widget.nav_streamer = nav_streamer

@@ -42,13 +42,13 @@ class RoutePreviewWidget(Widget):
 
         self.padding = self.PADDING
 
-    def set_route(self, route_name, route_info, cache_path):
+    def set_route(self, route_name, route_info, cache_path, max_samples=None):
         self.route_name = route_name
         self.route_info = route_info
         self.cache_path = cache_path
         self.error_message = None
 
-        if not self._build_preview():
+        if not self._build_preview(max_samples):
             return False
 
         self.dirty = True
@@ -133,7 +133,7 @@ class RoutePreviewWidget(Widget):
             max_lon,
         )
 
-    def _build_preview(self):
+    def _build_preview(self, max_samples=None):
         self.preview_points.clear()
 
         if not self.cache_path:
@@ -150,7 +150,7 @@ class RoutePreviewWidget(Widget):
                 )
                 return False
 
-            self._build_preview_from_cache(route_cache)
+            self._build_preview_from_cache(route_cache, max_samples)
 
         except Exception as e:
             print("Route preview failed:", self.route_name, type(e).__name__, e)
@@ -168,7 +168,7 @@ class RoutePreviewWidget(Widget):
 
         return True
 
-    def _build_preview_from_cache(self, rcb: RouteCacheBinary):
+    def _build_preview_from_cache(self, rcb: RouteCacheBinary, max_samples=None):
         """
         Read the complete cached route, project it into the preview
         rectangle and simplify it in display-pixel space.
@@ -245,7 +245,10 @@ class RoutePreviewWidget(Widget):
                     projected.append(point)
                     last_index = index
 
-        for i in range(rcb.n):
+        samples = min(rcb.n, max_samples) if max_samples is not None else rcb.n
+        for idx in range(samples):
+            # Uniformly sample the cached track, retaining both endpoints.
+            i = idx * (rcb.n - 1) // max(1, samples - 1)
             lat_i, lon_i, elevation = rcb.get_point(i)
 
             lat = lat_i / 1e7

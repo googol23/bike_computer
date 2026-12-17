@@ -11,7 +11,7 @@ class Hud:
         self.widgets[widget.name] = widget
 
     def touch_target(self, point):
-        if self.modal is not None:
+        if self.modal is not None and self.modal.visible:
             return self.modal.touch_target(point)
         for widget in self.widgets.values():
             target = widget.touch_target(point)
@@ -20,7 +20,7 @@ class Hud:
         return None
 
     def tap(self, point):
-        if self.modal is not None:
+        if self.modal is not None and self.modal.visible:
             self.modal.handle_touch(point, EventType.SINGLE_TAP)
             return
         target = self.touch_target(point)

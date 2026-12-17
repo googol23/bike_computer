@@ -1,7 +1,11 @@
 #!/bin/bash
 
-device=/dev/ttyACM0
+set -eo pipefail
+
+device=${DEVICE:-/dev/ttyACM0}
 state_file=.mpremote_hashes
+force=${FORCE_UPLOAD:-0}
+monitor=${MONITOR:-1}
 
 touch "$state_file"
 
@@ -9,43 +13,44 @@ hash_file () {
   sha256sum "$1" | awk '{print $1}'
 }
 
+record_hash () {
+  awk -F '\t' -v key="$1" '$1 != key' "$state_file" > "$state_file.tmp"
+  printf '%s\t%s\n' "$1" "$2" >> "$state_file.tmp"
+  mv "$state_file.tmp" "$state_file"
+}
+
+previous_hash () {
+  awk -F '\t' -v key="$1" '$1 == key {print $2}' "$state_file"
+}
+
 upload () {
-  file="$1"
+  local file="$1" destination="${2:-:}" key new_hash old_hash
+  key="$device:$file:$destination"
   new_hash=$(hash_file "$file")
-  old_hash=$(grep "^$file " "$state_file" | awk '{print $2}')
+  old_hash=$(previous_hash "$key")
 
-  if [ "$new_hash" != "$old_hash" ]; then
+  if [ "$force" = 1 ] || [ "$new_hash" != "$old_hash" ]; then
     echo "Uploading $file"
-    mpremote connect "$device" fs cp "$file" :
-
-    grep -v "^$file " "$state_file" > "$state_file.tmp"
-    echo "$file $new_hash" >> "$state_file.tmp"
-    mv "$state_file.tmp" "$state_file"
+    mpremote connect "$device" fs cp "$file" "$destination"
+    record_hash "$key" "$new_hash"
   fi
 }
 
 
 upload_dir () {
-  dir="$1"
-
+  local dir="$1" key new_hash old_hash
+  key="$device:$dir"
   new_hash=$(
-    find "$dir" \
-      -type d -name "__pycache__" -prune -o \
-      -type f -print \
-    | xargs sha256sum \
-    | sha256sum \
-    | awk '{print $1}'
+    find "$dir" -type d -name "__pycache__" -prune -o -type f -print0 \
+    | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}'
   )
+  old_hash=$(previous_hash "$key")
 
-  old_hash=$(grep "^$dir " "$state_file" | awk '{print $2}')
-
-  if [ "$new_hash" != "$old_hash" ]; then
+  if [ "$force" = 1 ] || [ "$new_hash" != "$old_hash" ]; then
     echo "Uploading directory $dir"
     mpremote connect "$device" fs cp -r "$dir" :
 
-    grep -v "^$dir " "$state_file" > "$state_file.tmp"
-    echo "$dir $new_hash" >> "$state_file.tmp"
-    mv "$state_file.tmp" "$state_file"
+    record_hash "$key" "$new_hash"
   fi
 }
 
@@ -70,8 +75,30 @@ upload arial30.py
 upload arial48.py
 
 
-# Data
-upload_dir routes
+# Copy route sources individually so deployment cannot overwrite a recorded ride.
+mpremote connect "$device" exec "import os; os.mkdir('routes') if 'routes' not in os.listdir() else None"
+for source in routes/*.gpx; do
+  [ -f "$source" ] || continue
+  [ "${source##*/}" != ride.gpx ] || continue
+  upload "$source" ":$source"
+done
+
+if [ "${PREPARE_ROUTES:-1}" = 1 ]; then
+  if python3 -B prepare_routes.py; then
+    mpremote connect "$device" exec "import os; os.mkdir('cache') if 'cache' not in os.listdir() else None; os.mkdir('cache/routes') if 'routes' not in os.listdir('cache') else None"
+    for source in routes/*.gpx; do
+      [ -f "$source" ] || continue
+      [ "${source##*/}" != ride.gpx ] || continue
+      name=${source##*/}
+      for suffix in bin nav sha256; do
+        filename="${name%.gpx}.$suffix"
+        upload ".route-cache-upload/$filename" ":cache/routes/$filename"
+      done
+    done
+  else
+    echo 'Host cache preparation failed; the device can prepare routes on demand.' >&2
+  fi
+fi
 upload_dir nav_icons
 upload arrow_sprites.py
 
@@ -100,4 +127,6 @@ upload timer.py
 
 mpremote connect "$device" reset
 sleep 1
-picocom -b 115200 "$device"
+if [ "$monitor" != 0 ]; then
+  picocom -b 115200 "$device"
+fi

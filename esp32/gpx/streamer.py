@@ -65,18 +65,24 @@ class GPXStreamer:
     - Add a small unit test exercising cache creation + get_next_d_km.
     """
 
-    def __init__(self, gpx_path):
+    def __init__(self, gpx_path, cache_prepared=False):
         print("New route for: ", gpx_path)
         self.gpx_path = gpx_path
         self.route_name = gpx_path.split("/")[-1].replace(".gpx", "")
         self.bin_path = "/cache/routes/" + self.route_name + ".bin"
 
         # If cache missing or hash mismatch, (re)build it
-        if not self.check_route_cache():
+        if not cache_prepared and not self.check_route_cache():
             RouteCache().build_binary_cache(gpx_path)
 
         self.rcb = RouteCacheBinary()
-        self.rcb.load_route(self.bin_path)
+        try:
+            self.rcb.load_route(self.bin_path)
+            if not self.rcb.n:
+                raise ValueError("Route cache has no track points")
+        except Exception:
+            self.rcb.close()
+            raise
 
         self.gpx_pts: list[tuple[float, float, float]] = []
         self.elevation_profile: list[tuple[float, float]] = []

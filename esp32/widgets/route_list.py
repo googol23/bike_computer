@@ -1,7 +1,8 @@
+import asyncio
 import os
 
 from events import EventType
-from gpx.route_cache import RouteEntry, ensure_route_cache, read_route_metadata
+from gpx.route_cache import RouteEntry, ensure_route_cache, prepare_route_steps
 
 from .buttom import Buttom
 from .route_preview import RoutePreviewWidget
@@ -19,11 +20,16 @@ class RouteListWidget(Widget):
         h,
         routes_folder="routes",
         on_route_selected=None,
+        on_route_selected_async=None,
+        on_changed=None,
     ):
         super().__init__(name, x, y, w, h)
 
         self.routes_folder = routes_folder
         self.on_route_selected = on_route_selected
+        self.on_route_selected_async = on_route_selected_async
+        self.on_changed = on_changed
+        self._job = None
 
         self.visible = False
         self.routes: list[RouteEntry] = []
@@ -98,7 +104,7 @@ class RouteListWidget(Widget):
             controls_y,
             buttom_w,
             buttom_h,
-            on_push=self.load_selected_route,
+            on_push=self._start_selected,
             text="Go",
             color=0x4208,
             text_padding=0,
@@ -110,7 +116,7 @@ class RouteListWidget(Widget):
             controls_y,
             buttom_w,
             buttom_h,
-            on_push=self.close,
+            on_push=self._close_from_touch,
             text="Back",
             color=0x4208,
             text_padding=0,
@@ -213,6 +219,8 @@ class RouteListWidget(Widget):
     def touch_target(self, point):
         if not self.visible or not self.contains_point(point):
             return None
+        if self._job is not None:
+            return self.button_exit.touch_target(point)
         button = super().touch_target(point)
         if button is not None:
             return button
@@ -226,8 +234,71 @@ class RouteListWidget(Widget):
         if isinstance(target, Buttom):
             target.handle_touch(point, event_type)
         elif target is not None:
-            self.select_route(self.get_item_at_point(point))
+            index = self.get_item_at_point(point)
+            if self.on_route_selected_async is not None:
+                self._start_job(index, False)
+            else:
+                self.select_route(index)
+                self._mark_all_dirty()
+        self._changed()
+
+    def _changed(self):
+        if self.on_changed is not None:
+            self.on_changed()
+
+    def _close_from_touch(self):
+        if self._job is not None:
+            self._job.cancel()
+        self.close()
+
+    def _start_selected(self):
+        if self.on_route_selected_async is None:
+            self.load_selected_route()
+        elif self.selected_index is not None:
+            self._start_job(self.selected_index, True)
+
+    def _start_job(self, index, load):
+        if self._job is not None:
+            return
+        self.selected_index = None
+        self.route_preview.show_error(
+            "Starting route..." if load else "Preparing route..."
+        )
+        self._mark_all_dirty()
+        self._job = asyncio.create_task(self._run_job(index, load))
+
+    async def _run_job(self, index, load):
+        route = self.routes[index]
+        steps = None
+        try:
+            # Give the HUD, which alone writes to the panel, time to show feedback.
+            await asyncio.sleep_ms(40)
+            if load:
+                await self.on_route_selected_async(route)
+                self.close()
+            else:
+                steps = prepare_route_steps(route)
+                for _ in steps:
+                    await asyncio.sleep_ms(0)
+                if route.metadata is None:
+                    raise ValueError("Route metadata unavailable")
+                if self.route_preview.set_route(
+                    route.name, route.metadata, route.cache_path, max_samples=384
+                ):
+                    self.selected_index = index
+        except Exception as exc:
+            print("Route preparation failed:", route.name, exc)
+            self.route_preview.show_error(
+                "Could not start route\nCheck GPX/cache"
+                if load
+                else "Route unavailable\nCheck GPX/cache"
+            )
+        finally:
+            if steps is not None:
+                steps.close()
+            self._job = None
             self._mark_all_dirty()
+            self._changed()
 
     def load_selected_route(self):
         if self.selected_index is None:
@@ -323,11 +394,6 @@ class RouteListWidget(Widget):
                 cache_path="/cache/routes/" + route_name + ".bin",
             )
 
-            route.metadata = read_route_metadata(
-                route.cache_path,
-                route.name,
-            )
-
             self.routes.append(route)
 
         self.routes.sort(key=lambda route: route.name.lower())
@@ -344,6 +410,8 @@ class RouteListWidget(Widget):
             self.load_routes()
 
         self.visible = True
+        if self._job is None and self.selected_index is None:
+            self.route_preview.clear()
         self.page_index.set_text(f"{self.current_page + 1}/{max(1, self.page_count())}")
         self._mark_all_dirty()
 
@@ -373,8 +441,10 @@ class RouteListWidget(Widget):
         display.fill_rect(self.x, self.y, self.w, self.h, self.background_color)
         # A panel clear invalidates its children, not just the changed row.
         self._mark_all_dirty()
-        self.button_load.enabled = self.selected_index is not None
-        self.button_prev.enabled = self.button_next.enabled = self.page_count() > 1
+        self.button_load.enabled = self.selected_index is not None and self._job is None
+        self.button_prev.enabled = self.button_next.enabled = (
+            self.page_count() > 1 and self._job is None
+        )
 
         route_count = len(self.routes)
 

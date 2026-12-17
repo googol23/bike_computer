@@ -184,6 +184,7 @@ class AppManager:
                 navigation_y,
                 navigation_width,
                 navigation_height,
+                async_routes=True,
             )
         )
         self.hud.widgets["NAVIGATION"].open()
@@ -243,7 +244,7 @@ class AppManager:
         self._show_ride_panel(False)
         navigation = self.hud.widgets["NAVIGATION"]
         navigation.open_routes()
-        self.hud.modal = navigation
+        self.hud.modal = navigation.route_list
 
     def _show_ride_panel(self, show):
         recorder = self.hud.widgets["ROUTE_RECORDER"]
@@ -263,7 +264,7 @@ class AppManager:
 
     def _tap(self, point):
         self.hud.tap(point)
-        if self.hud.modal is not None and not self.hud.modal.route_list.visible:
+        if self.hud.modal is not None and not self.hud.modal.visible:
             self.hud.modal = None
         self._update_ride_status()
 

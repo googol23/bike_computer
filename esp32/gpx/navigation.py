@@ -1,10 +1,20 @@
-
-import sys
 import os
 import struct
-from .route_cache import RouteCacheBinary, RouteCache, NAV_HEADER_SIZE, NAV_HEADER_FMT, NAV_RECORD_HDR_SIZE, NAV_RECORD_FMT, route_cache_signature
-from .utils import distance_2d_m
+import sys
+
 from .os_extensions import file_exists
+from .route_cache import (
+    NAV_HEADER_FMT,
+    NAV_HEADER_SIZE,
+    NAV_RECORD_FMT,
+    NAV_RECORD_HDR_SIZE,
+    RouteCache,
+    RouteCacheBinary,
+    route_cache_signature,
+)
+from .utils import distance_2d_m
+
+
 class NavigationStreamer:
     """
     Stream navigation instructions for a route.
@@ -26,7 +36,13 @@ class NavigationStreamer:
       followed by desc_len bytes of UTF-8 description text.
     """
 
-    def __init__(self, gpx_path: str, route_name: str | None = None, auto_build: bool = True):
+    def __init__(
+        self,
+        gpx_path: str,
+        route_name: str | None = None,
+        auto_build: bool = True,
+        load_now: bool = True,
+    ):
         self.gpx_path = gpx_path
         self.route_name = route_name or gpx_path.split("/")[-1].replace(".gpx", "")
         self.nav_path = f"cache/routes/{self.route_name}.nav"
@@ -37,6 +53,8 @@ class NavigationStreamer:
         self.idx = 0  # current instruction index
 
         self._initialized = False
+        if not load_now:
+            return
 
         # Optionally build cache if missing/invalid
         if auto_build and not self._nav_cache_valid():
@@ -47,7 +65,9 @@ class NavigationStreamer:
                 print(f"[WARN] NavigationStreamer: failed to build cache: {e}")
 
         self.load()
-        print(f"NavigationStreamer: loaded {len(self.nav_pts)} nav points from {self.gpx_path}")
+        print(
+            f"NavigationStreamer: loaded {len(self.nav_pts)} nav points from {self.gpx_path}"
+        )
 
     # ---- cache validation & loading orchestration ----
     def _nav_cache_valid(self) -> bool:
@@ -93,33 +113,45 @@ class NavigationStreamer:
             return False
 
         try:
-            with open(self.nav_path, "rb") as f:
-                hdr = f.read(NAV_HEADER_SIZE)
-                if len(hdr) < NAV_HEADER_SIZE:
-                    return False
-                count = struct.unpack(NAV_HEADER_FMT, hdr)[0] if hasattr(self, "NAV_HEADER_FMT") else struct.unpack("<I", hdr)[0]
-                # iterate records
-                for _ in range(count):
-                    hdata = f.read(NAV_RECORD_HDR_SIZE)
-                    if len(hdata) != NAV_RECORD_HDR_SIZE:
-                        # truncated/corrupt file
-                        return False
-                    lat_i, lon_i, distance_f, sign_i, desc_len = struct.unpack(NAV_RECORD_FMT, hdata)
-                    desc_bytes = f.read(desc_len) if desc_len else b""
-                    desc = desc_bytes.decode("utf-8") if desc_bytes else ""
-                    self.nav_pts.append({
-                        "lat": lat_i / 1e7,
-                        "lon": lon_i / 1e7,
-                        "distance": float(distance_f),
-                        "sign": int(sign_i),
-                        "desc": desc
-                    })
+            for _ in self.read_nav_steps():
+                pass
             return True
         except Exception as e:
-            print(f"[WARN] NavigationStreamer.read_from_nav_file failed: {sys.print_exception(e)}")
-            # Ensure partial state is cleared
+            print("Navigation cache read failed:", e)
             self.nav_pts.clear()
             return False
+
+    def read_nav_steps(self):
+        """Load a prepared cache in batches; reject incomplete records."""
+        self.nav_pts.clear()
+        with open(self.nav_path, "rb") as f:
+            hdr = f.read(NAV_HEADER_SIZE)
+            if len(hdr) != NAV_HEADER_SIZE:
+                raise ValueError("Short navigation header")
+            count = struct.unpack(NAV_HEADER_FMT, hdr)[0]
+            for index in range(count):
+                if index and index % 32 == 0:
+                    yield
+                record = f.read(NAV_RECORD_HDR_SIZE)
+                if len(record) != NAV_RECORD_HDR_SIZE:
+                    raise ValueError("Short navigation record")
+                lat_i, lon_i, distance, sign, desc_len = struct.unpack(
+                    NAV_RECORD_FMT, record
+                )
+                if desc_len > 4096:
+                    raise ValueError("Oversize navigation description")
+                desc = f.read(desc_len) if desc_len else b""
+                if len(desc) != desc_len:
+                    raise ValueError("Short navigation description")
+                self.nav_pts.append(
+                    {
+                        "lat": lat_i / 1e7,
+                        "lon": lon_i / 1e7,
+                        "distance": distance,
+                        "sign": sign,
+                        "desc": desc.decode("utf-8"),
+                    }
+                )
 
     # ---- GPX parsing (separated) ----
     def parse_gpx_navigation(self) -> int:
@@ -159,7 +191,7 @@ class NavigationStreamer:
                             "lon": lon,
                             "desc": "",
                             "distance": 0.0,
-                            "sign": 0
+                            "sign": 0,
                         }
                         in_rtept = True
 
@@ -215,7 +247,10 @@ class NavigationStreamer:
 
                     # end of rtept
                     if "</rtept>" in line and len(current):
-                        if current.get("lat") is not None and current.get("lon") is not None:
+                        if (
+                            current.get("lat") is not None
+                            and current.get("lon") is not None
+                        ):
                             self.nav_pts.append(current.copy())
                         current = {}
                         in_rtept = False
@@ -251,15 +286,14 @@ class NavigationStreamer:
     def reset(self):
         """Reset internal index to beginning."""
         self.idx = 0
+        self._initialized = False
 
     def update_position(self, lat: float, lon: float, trigger_m: float = 15.0):
         """
         Provide GNSS updates. Behavior:
         - On first update, jump to the closest instruction (initialization).
-        - Then use the improved decision order:
-            * If a global closest instruction is meaningfully closer than current -> jump
-            * If within trigger_m of current -> advance
-            * If next instruction is significantly closer than current -> advance
+        - Then advance only forwards: when near the current instruction or
+          when the next one is significantly closer.
         """
         if not self.nav_pts:
             return
@@ -276,7 +310,7 @@ class NavigationStreamer:
         # On first GNSS update, set current to the closest nav instruction
         if not self._initialized:
             closest = self.find_closest_index(lat, lon)
-            print(f"First GNSS update, finding closes intruction on current route: {closest}")
+
             self._initialized = True
             if closest >= 0:
                 self.idx = closest
@@ -289,16 +323,7 @@ class NavigationStreamer:
 
         cur_d = distance_2d_m(lat, lon, cur["lat"], cur["lon"])
 
-        # find absolute closest instruction (global)
-        closest_idx = self.find_closest_index(lat, lon)
-        closest_d = distance_2d_m(lat, lon, self.nav_pts[closest_idx]["lat"], self.nav_pts[closest_idx]["lon"])
-
-        # If the absolute closest instruction is much closer than current, jump to it.
         HYSTERESIS = 5.0  # meters
-        if closest_idx != self.idx and (closest_d + HYSTERESIS) < cur_d:
-            self.idx = closest_idx
-            return True
-
         # If we are within trigger distance of the current instruction, advance.
         if cur_d <= trigger_m:
             self.next()
@@ -344,6 +369,6 @@ class NavigationStreamer:
             desc = e.get("desc", "") or ""
             dist = e.get("distance", 0.0)
             sign = e.get("sign", 0)
-            print(f"  [{i}] lat={lat:.6f} lon={lon:.6f} dist={dist} sign={sign} desc='{desc}'")
-
-
+            print(
+                f"  [{i}] lat={lat:.6f} lon={lon:.6f} dist={dist} sign={sign} desc='{desc}'"
+            )
