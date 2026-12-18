@@ -51,7 +51,7 @@ From the repository root, run `bash tools/deploy/upload_run.sh --dry-run` to lis
 
 `tools/deploy/manifest.json` maps sources to their existing device paths. It does not install dependencies, reflash MicroPython, delete device files, or upload `ride.gpx` or `ride.gpx.part`. `tools/routes/prepare_routes.py` builds and reuses route caches in `build/route-cache/`. A real deployment fails before device access if host preparation fails. `--no-cache` is an explicit opt-out for tests; it does not remove existing device caches. Upload state lives under `build/deploy/`. The retained files in `experiments/` and `tests/fixtures/` are not deployed.
 
-The BLE module imports `aioble` and `bluetooth` and expects an appropriate MicroPython build/packages **if enabled**. Its service UUID is `19b10000-e8f2-537e-4f6c-d104768a1214`; the writable GPS characteristic is `19b10001-e8f2-537e-4f6c-d104768a1214` with a 20-byte little-endian `<ffffI` payload (latitude, longitude, velocity, direction, counter). No BLE client/server integration is active in startup. `framebuf` and `neopixel` are used by the display and optional LED code respectively.
+The BLE module imports `aioble` and `bluetooth` and expects an appropriate MicroPython build/packages **if enabled**. Its service UUID is `19b10000-e8f2-537e-4f6c-d104768a1214`; the writable GPS characteristic is `19b10001-e8f2-537e-4f6c-d104768a1214` with a 20-byte little-endian `<ffffI` payload (latitude, longitude, velocity, direction, counter). The GPS server remains inactive. The separate `ble_hr_client.py` loads `bluetooth`, `aioble-central` and `aioble-client` on demand. The target board previously imported both aioble components successfully; the manifest uploads application code, not aioble packages. `framebuf` and `neopixel` are used by the display and optional LED code respectively.
 
 Desktop route helpers have no shared pinned requirements file. `gpx_downloader.py` needs `requests` and a locally supplied `keys.py` with `GH_API_KEY`; its current main block reads `route.json` rather than requesting a route. `route_gen.py` imports `requests`, `polyline`, `shapely`, `pyproj`, and `matplotlib`, and contains a placeholder ORS API key. Treat API responses and keys as local/private data. Its output is not directly the GPX expected by the firmware. A GraphHopper GPX export with `<trkpt>` and `<rtept>` elements is the relevant navigation format.
 
@@ -64,7 +64,7 @@ Desktop route helpers have no shared pinned requirements file. `gpx_downloader.p
 
 ## GUI verification status
 
-Run the host suite from the repository root: `python3 -B -m unittest discover -s tests/host -p 'test_*.py'`. It covers touch debounce and modality, cache build/cancel/repair, GNSS freshness, recorder failure/retry, and the display driver's glyph and SPI transfer paths with stubs. See [the device test handoff](DEVICE_TEST_HANDOFF.md) for hardware results. Full-widget palette coverage is host-tested only; the earlier rounded-control deployment and the corrected RGBW reference order were checked on the board.
+Run the host suite from the repository root: `python3 -B -m unittest discover -s tests/host -p 'test_*.py'`. It covers touch debounce and modality, cache build/cancel/repair, GNSS freshness, recorder failure/retry, and the display driver's glyph and SPI transfer paths with stubs. See [the device test handoff](DEVICE_TEST_HANDOFF.md) for hardware results. The RGBW order and display speed fix were verified on the board. The rebased HR screen has host coverage only.
 
 ### Connected-device checklist
 
@@ -74,7 +74,13 @@ Run the host suite from the repository root: `python3 -B -m unittest discover -s
 4. With `gnss`, verify waiting, 0 km/h with a valid fix, real motion, fix loss/recovery, and recorder start/pause/stop/save. Download the saved GPX and inspect its points. Test a failed save without risking an existing ride.
 5. Set `UI_PROFILE = True` for LCD-byte counts, SPI flush time, and **debounced** tap-to-LCD time. For physical release-to-feedback, use a video/touch trace and check the initial p95 target of 150 ms. Compare screen current at the same brightness before/after, and free heap before/after repeated route changes. Disable profiling afterwards.
 
-Physical button/charging events, sensor display, BLE, SD mounting, and LED status remain deferred.
+Physical button/charging events, sensor display, the BLE GPS server, SD mounting, and LED status remain deferred.
+
+### HR acceptance pending
+
+- **Phone test passed:** The owner saw `0x2A37` notifications during standalone broadcast and Bike recording in nRF Connect. The observed advertised name is `INSTINCT 2X TACTICAL`; `HR_ZONES` remains unset. Disconnect the phone before connecting the ESP32.
+- **Board test pending:** Earlier HR bring-up stopped at a brownout. GUI uploads and scratch disk tests subsequently passed on the replacement supply, but BLE operation has not been reverified. With a watch broadcasting and GPS left off, compare BPM across several refreshes, stop and restart broadcast, and check that Dashboard disconnects HR and restores the current route.
+- Verify both themes, zone legibility once actual cycling ranges are supplied, and motion lock only with GNSS wired. For profiling, temporarily enable `UI_PROFILE` and compare SPI bytes, tap latency and warmed-up idle heap over 20 open/close cycles.
 
 ## License
 

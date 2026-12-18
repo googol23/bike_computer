@@ -38,6 +38,7 @@ LIGHT = {
 }
 
 PALETTES = {"dark": DARK, "light": LIGHT, "debug": DARK}
+HR_ZONE_SEGMENTS = (0x8410, 0x041F, 0x07E0, 0xFD20, 0xF800)
 REFERENCE_SWATCHES = (0xF800, 0x07E0, 0x001F, 0xFFFF)  # Red, green, blue, white.
 
 # Color keys encoded in the existing navigation sprite assets, not UI colors.

@@ -209,26 +209,58 @@ class AppManager:
         )
         self.hud.widgets["ROUTE_RECORDER"].close()
 
+        control_width = pad_width
+        ride_x = 2 * margin + pad_width
+        if settings.HR_ENABLED:
+            from widgets.heart_rate import HeartRateWidget
+
+            self.hud.add_widget(
+                HeartRateWidget(
+                    "HEART_RATE",
+                    margin,
+                    navigation_y,
+                    navigation_width,
+                    navigation_height,
+                    self._request_render,
+                )
+            )
+            control_width = (TFT_WIDTH - 4 * margin) // 3
+            ride_x = 3 * margin + 2 * control_width
+
         self.hud.add_widget(
             Buttom(
                 "ROUTES",
                 margin,
                 controls_y,
-                pad_width,
+                control_width,
                 56,
                 on_push=self._open_routes,
                 text="Routes",
             )
         )
+        if settings.HR_ENABLED:
+            self.hud.add_widget(
+                Buttom(
+                    "HR_TOGGLE",
+                    2 * margin + control_width,
+                    controls_y,
+                    control_width,
+                    56,
+                    on_push=self._toggle_hr_panel,
+                    text="HR",
+                    text_padding=2,
+                )
+            )
         self.hud.add_widget(
             Buttom(
                 "RIDE",
-                2 * margin + pad_width,
+                ride_x,
                 controls_y,
-                pad_width,
+                control_width,
                 56,
                 on_push=self._toggle_ride_panel,
                 text="Ride",
+                text_padding=2 if settings.HR_ENABLED else 4,
             )
         )
 
@@ -255,23 +287,38 @@ class AppManager:
         return level
 
     def _open_routes(self):
-        self._show_ride_panel(False)
+        self._select_panel("NAVIGATION")
         navigation = self.hud.widgets["NAVIGATION"]
         navigation.open_routes()
         self.hud.modal = navigation.route_list
 
+    def _select_panel(self, name):
+        widgets = self.hud.widgets
+        for other in ("HEART_RATE", "ROUTE_RECORDER", "NAVIGATION"):
+            panel = widgets.get(other)
+            if other != name and panel is not None and panel.visible:
+                panel.close()
+        if not widgets[name].visible:
+            widgets[name].open()
+        for selector, panel, normal in (
+            ("HR_TOGGLE", "HEART_RATE", "HR"),
+            ("RIDE", "ROUTE_RECORDER", "Ride"),
+        ):
+            button = widgets.get(selector)
+            if button is not None:
+                label = "Dashboard" if name == panel else normal
+                if button.text.text != label:
+                    button.text.set_text(label)
+                    button.dirty = True
+        self._request_render()
+
     def _show_ride_panel(self, show):
-        recorder = self.hud.widgets["ROUTE_RECORDER"]
-        navigation = self.hud.widgets["NAVIGATION"]
-        ride = self.hud.widgets["RIDE"]
-        if show:
-            navigation.close()
-            recorder.open()
-        elif recorder.visible:
-            recorder.close()
-            navigation.open()
-        ride.text.set_text("Dashboard" if show else "Ride")
-        ride.dirty = True
+        if show or self.hud.widgets["ROUTE_RECORDER"].visible:
+            self._select_panel("ROUTE_RECORDER" if show else "NAVIGATION")
+
+    def _toggle_hr_panel(self):
+        hr = self.hud.widgets["HEART_RATE"]
+        self._select_panel("NAVIGATION" if hr.visible else "HEART_RATE")
 
     def _toggle_ride_panel(self):
         self._show_ride_panel(not self.hud.widgets["ROUTE_RECORDER"].visible)
@@ -342,8 +389,10 @@ class AppManager:
                 self.hud.modal = None
             if widgets["ROUTE_RECORDER"].visible:
                 self._show_ride_panel(False)
-        for name in ("ROUTES", "RIDE"):
-            button = widgets[name]
+        for name in ("ROUTES", "RIDE", "HR_TOGGLE"):
+            button = widgets.get(name)
+            if button is None:
+                continue
             enabled = not moving
             if button.enabled != enabled:
                 button.enabled = enabled
@@ -472,6 +521,7 @@ class AppManager:
     async def _status_loop(self):
         timer_widget = self.hud.widgets["TIMER"]
         alarms = self.hud.widgets["ALARMS"]
+        hr = self.hud.widgets.get("HEART_RATE")
         while True:
             timer_widget.update(self.timer.elapsed_hms())
             for alarm in self.alarms_manager.update():
@@ -479,6 +529,8 @@ class AppManager:
             alarms.update(None)
             if timer_widget.dirty or alarms.dirty:
                 self._request_render()
+            if hr is not None and hr.visible:
+                hr.tick(time.ticks_ms())
             await asyncio.sleep_ms(200)
 
     # -----------------------------

@@ -29,6 +29,10 @@
       "/ble_gps_server.py"
     ],
     [
+      "firmware/esp32/src/ble_hr_client.py",
+      "/ble_hr_client.py"
+    ],
+    [
       "firmware/esp32/src/bq25185.py",
       "/bq25185.py"
     ],

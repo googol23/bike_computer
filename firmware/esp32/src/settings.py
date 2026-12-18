@@ -24,3 +24,15 @@ BUTTON_EVENT_MAX_AGE_MS = 1000
 # None means the event does not expire.
 ALARM_EVENT_MAX_AGE_MS = None
 CHARGING_EVENT_MAX_AGE_MS = None
+
+# Wrist HR is connected only while its dashboard panel is selected.
+HR_ENABLED = True
+HR_REFRESH_HZ = 0.2
+HR_STALE_MS = 10000
+HR_SCAN_MS = 3000
+HR_RETRY_MS = 15000
+HR_RETRY_MAX_MS = 60000
+HR_ZONES = None  # Five contiguous inclusive Garmin cycling ranges, Z1–Z5.
+HR_DEVICE_NAME = (
+    "INSTINCT 2X TACTICAL"  # Exact advertised name; None selects by service.
+)

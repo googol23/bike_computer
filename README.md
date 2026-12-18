@@ -2,7 +2,7 @@
 
 A work-in-progress bike computer for an **ESP32-S3 N16R8** running MicroPython. The firmware combines a 320 × 480 ST7796 touchscreen dashboard with GPX route selection, a glanceable turn-and-speed dashboard, route previews, reminders, and a GPX ride recorder. Drivers for UBX GNSS, an HTU21 sensor, and BQ25185 charger status are included.
 
-> **Current behavior:** The UI, touch handling, and reminders run at startup. `firmware/esp32/src/settings.py` sets `POSITION_SOURCE = "none"` by default; the dashboard shows `GPS off` and `--` for speed, and recording is disabled. Set it to `"gnss"` for physical GNSS or `"gpx_sim"` for a finite sample-route dashboard simulation (which does **not** record a ride). Sensor reading and BLE remain inactive.
+> **Current behavior:** The UI, touch handling, and reminders run at startup. `firmware/esp32/src/settings.py` sets `POSITION_SOURCE = "none"` by default; the dashboard shows `GPS off` and `--` for speed, and recording is disabled. Set it to `"gnss"` for physical GNSS or `"gpx_sim"` for a finite sample-route dashboard simulation (which does **not** record a ride). Sensor reading and the BLE GPS server remain inactive. Wrist HR starts only when its panel is selected.
 
 ## Hardware
 
@@ -41,10 +41,16 @@ Buttons use rounded corners and keep their full rectangular touch targets. Set `
 ## Routes and controls
 
 - While stopped, tap **Routes**, choose a GPX, and tap **Go** after its preview appears. **Prev** and **Next** change pages; **Back** also cancels preparation. GPX files go in `routes/samples/` before upload. The main dashboard shows a route trace, next-turn arrow, and approximate straight-line distance to the maneuver; it does not calculate reroutes.
-- Tap **Ride** for recording and brightness controls, then **Dashboard** to go back. Brightness cycles through 30%, 65%, and 100%. With a valid GNSS fix reporting motion, route and ride controls are disabled and the dashboard returns automatically. Without a fix the device can't detect motion, so use these controls only while stopped.
+- Tap **Ride** for recording and brightness controls, then **Dashboard** to go back. Brightness cycles through 30%, 65%, and 100%. Select a view while stopped. With a valid GNSS fix reporting motion, Routes, HR, and Ride lock; a picker or Ride panel closes, but a selected HR view stays live. Without a real fix the device cannot infer motion.
 - With `POSITION_SOURCE = "gnss"`, the recorder can start while waiting for a fix, but it shows `Rec: No GPS` until fixes arrive. Stop and save to write `routes/ride.gpx` via a `.part` file. Empty rides aren't saved; a successful save replaces the previous `ride.gpx`, so export it before saving another ride if you want to keep it.
 - Deployment prepares `<name>.bin`, `.nav`, and `.sha256` caches on the host. The device validates them against the GPX and can rebuild them while keeping touch responsive. Turn instructions need `<rtept>` data; a track-only GPX can still show a route trace.
 - `tools/routes/gpx_downloader.py` converts GraphHopper route JSON into a GPX track and instruction-bearing route. Its current `__main__` reads a local `route.json`; the live API call is commented out. `tools/routes/route_gen.py` is a separate OpenRouteService/Overpass experiment, not the on-device GPX upload workflow. These desktop scripts have their own Python dependencies and API-key configuration; keep credentials private.
+
+## Garmin wrist heart rate
+
+Disable Tactical Stealth Mode and start **Broadcast Heart Rate** on the watch. While stopped, tap **HR** to replace the navigation map and turn information with BPM. The timer, speed, distance, GPS and recording status, and alarms remain visible. Tap **Dashboard**, **Routes**, or **Ride** to leave HR and disconnect. Reopening reconnects; HR also works with GPS off or simulated.
+
+`firmware/esp32/src/settings.py` enables HR by default. `HR_ENABLED = False` restores the two-button dashboard without importing HR code. `HR_DEVICE_NAME` selects the exact advertised watch name; `HR_ZONES` accepts five contiguous, inclusive cycling BPM ranges. With no configured ranges, BPM still appears alongside **Set zones**. The latest valid value is shown every five seconds by default. See [the HR acceptance checklist](docs/PROJECT.md#hr-acceptance-pending) for hardware status.
 
 ## Project layout
 
