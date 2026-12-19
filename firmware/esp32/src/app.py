@@ -303,6 +303,19 @@ class AppManager:
             )
         )
 
+        self._ui_metrics = None
+        if settings.UI_METRICS_OSD:
+            self._ui_metrics = TextWidget(
+                "UI_METRICS",
+                margin,
+                alarm_panel_y,
+                alarm_width,
+                alarm_panel_height,
+                "UI --",
+                8,
+            )
+            self._ui_metrics.vcenter = True
+
     def _request_render(self):
         self._ui_ready.set()
 
@@ -511,11 +524,52 @@ class AppManager:
     # UI loop (ONLY place rendering happens)
     # -----------------------------
     async def _ui_loop(self):
+        metrics = self._ui_metrics
+        if metrics is not None:
+            alarms = self.hud.widgets["ALARMS"]
+            window_start = None
+            updates = 0
+            rate = 0.0
         while True:
             await self._ui_ready.wait()
             self._ui_ready.clear()
+            if metrics is not None:
+                draw_start = time.ticks_us()
+                footer_cleared = alarms.dirty
             self.hud.render()
+            if metrics is not None:
+                draw_ms = (time.ticks_diff(time.ticks_us(), draw_start) + 500) // 1000
+                # The overlay is not a HUD invalidation source. Draw the last
+                # completed update's stats only alongside ordinary pixel work.
+                if (
+                    self.display.has_pending_pixels()
+                    and not alarms.visible
+                    and (metrics.dirty or footer_cleared)
+                ):
+                    metrics.dirty = True
+                    metrics.render(self.display)
             flush_ms = self.display.flush()
+            if metrics is not None and self.display.last_flush_bytes:
+                now = time.ticks_ms()
+                if window_start is None:
+                    window_start = now
+                else:
+                    updates += 1
+                    elapsed = time.ticks_diff(now, window_start)
+                    if elapsed >= 1000:
+                        rate = updates * 1000 / elapsed
+                        window_start = now
+                        updates = 0
+                # Bounded fields fit beside HTU21 at the 8 px font. D/L are
+                # milliseconds; saturated values keep slow transfers in bounds.
+                metrics.set_text(
+                    "%.1f/s D%d L%d"
+                    % (
+                        min(rate, 99.9),
+                        min(draw_ms, 999),
+                        min(flush_ms, 999),
+                    )
+                )
             if settings.UI_PROFILE and self.display.last_flush_bytes:
                 print("LCD:", self.display.last_flush_bytes, "bytes,", flush_ms, "ms")
                 if self._tap_ms is not None:

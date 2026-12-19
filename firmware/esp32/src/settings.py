@@ -15,6 +15,7 @@ BACKLIGHT_START_PRESET = 1
 HYDRATION_INTERVAL_S = 15 * 60
 FOOD_INTERVAL_S = 45 * 60
 UI_PROFILE = False
+UI_METRICS_OSD = True  # Updates/s, draw time and LCD flush time.
 UI_THEME = "dark"  # "debug" (RGBW references), "dark", or "light".
 
 # HTU21 hardware diagnostics; no ride data or GPS dependency.

@@ -279,6 +279,9 @@ class ST7796DisplayPSRAM:
         self._write_cmd(_RASET, b)
         self._write_cmd(_RAMWR)
 
+    def has_pending_pixels(self):
+        return self._dirty
+
     def flush(self):
         """Flush dirty bands, merging contiguous regions of equal width."""
         self.last_flush_bytes = 0

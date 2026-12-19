@@ -91,6 +91,7 @@ class DisplayTests(unittest.TestCase):
         clock = patch.multiple(
             self.driver.time,
             ticks_ms=lambda: 0,
+            ticks_us=lambda: 0,
             ticks_diff=lambda a, b: a - b,
             create=True,
         )
@@ -122,14 +123,14 @@ class DisplayTests(unittest.TestCase):
         display = self.display
         stride = display.w * 2
         for offset in (0, stride + 2):
-            display.buffer[offset:offset + len(native)] = native
+            display.buffer[offset : offset + len(native)] = native
         writes = []
         self.spi.write = lambda data: writes.append(bytes(data))
         display._flush_region(1, 1, 4, 1)
         display._flush_region(0, 0, display.w - 1, 0)
         self.assertEqual(writes, [wire, wire + bytes(stride - len(wire))])
-        self.assertEqual(display.buffer[:len(native)], native)
-        self.assertEqual(display.buffer[stride + 2:stride + 10], native)
+        self.assertEqual(display.buffer[: len(native)], native)
+        self.assertEqual(display.buffer[stride + 2 : stride + 10], native)
 
         def fail(_):
             raise OSError("SPI disconnected")
@@ -137,7 +138,7 @@ class DisplayTests(unittest.TestCase):
         self.spi.write = fail
         with self.assertRaises(OSError):
             display._flush_region(1, 1, 4, 1)
-        self.assertEqual(display.buffer[stride + 2:stride + 10], native)
+        self.assertEqual(display.buffer[stride + 2 : stride + 10], native)
 
     def test_full_frame_is_one_spi_pixel_write(self):
         self.display.flush_full()
