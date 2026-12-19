@@ -116,6 +116,29 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(sum(self.spi.writes), 44)
         self.assertEqual(len(self.spi.configs), 1)
 
+    def test_rgb565_wire_byte_order_and_native_buffer_restoration(self):
+        native = bytes.fromhex("00 f8 e0 07 1f 00 ff ff")
+        wire = bytes.fromhex("f8 00 07 e0 00 1f ff ff")
+        display = self.display
+        stride = display.w * 2
+        for offset in (0, stride + 2):
+            display.buffer[offset:offset + len(native)] = native
+        writes = []
+        self.spi.write = lambda data: writes.append(bytes(data))
+        display._flush_region(1, 1, 4, 1)
+        display._flush_region(0, 0, display.w - 1, 0)
+        self.assertEqual(writes, [wire, wire + bytes(stride - len(wire))])
+        self.assertEqual(display.buffer[:len(native)], native)
+        self.assertEqual(display.buffer[stride + 2:stride + 10], native)
+
+        def fail(_):
+            raise OSError("SPI disconnected")
+
+        self.spi.write = fail
+        with self.assertRaises(OSError):
+            display._flush_region(1, 1, 4, 1)
+        self.assertEqual(display.buffer[stride + 2:stride + 10], native)
+
     def test_full_frame_is_one_spi_pixel_write(self):
         self.display.flush_full()
         self.assertEqual(self.windows, [(0, 0, 319, 479)])

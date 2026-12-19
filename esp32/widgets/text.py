@@ -1,3 +1,5 @@
+from theme import COLORS
+
 from .widget import Widget
 
 
@@ -19,19 +21,8 @@ class TextWidget(Widget):
         self.align = align
         self.padding = max(0, padding)
         self.vcenter = False
-        self.background = 0x0000
-
-    # def render(self, display):
-    #     display.text(
-    #         self.x + self.padding,
-    #         self.y + self.padding,
-    #         self.w - 2*self.padding,
-    #         self.h - 2*self.padding,
-    #         self.text,
-    #         0xFFFF,
-    #         font_size=self.font_size,
-    #     )
-    #     self.dirty = False
+        self.background = COLORS["background"]
+        self.foreground = COLORS["text"]
 
     def set_text(self, text: str):
         if self.text != text:
@@ -79,7 +70,7 @@ class TextWidget(Widget):
             max(0, inner_x + inner_w - text_x),
             inner_h,
             self.text,
-            0xFFFF,
+            self.foreground,
             bg=self.background,
             font_size=self.font_size,
         )

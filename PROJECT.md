@@ -41,6 +41,10 @@ Included binaries: `esp32/ESP32_GENERIC_S3-SPIRAM_OCT-20260406-v1.28.0.bin` and 
 
 The **Routes** picker is modal. The touch handler requires two stable press samples and two release samples; only the original visible target can receive the tap. The route picker checks a source signature and shows preparation progress before yielding through cache work. The previous route remains active if loading a replacement fails. Track data goes in `.bin`, `<rtept>` instructions in `.nav`, and the signature in `.sha256`; due to the parser revision, older signatures are rebuilt. Navigation chooses the closest maneuver on the initial fix and advances forwards; the displayed distance is straight-line, not remaining road distance. **Ride** opens recorder and backlight controls. Saving a non-empty ride renames `routes/ride.gpx.part` to `routes/ride.gpx`; a failed rename leaves it available for retry.
 
+## GUI themes
+
+Set `UI_THEME` in `esp32/settings.py` and restart. `dark` uses a black dashboard with white text and blue-gray buttons. `light` uses a white dashboard with dark text and pale blue-gray buttons. `debug` uses the dark palette plus four reference swatches below button labels, left to right: **red, green, blue, white**. Widget colors, selection highlights, map and elevation traces, and navigation arrow colors are defined in `esp32/theme.py`. Palettes use logical RGB565; the ST7796 driver handles SPI byte order. The owner verified the correct RGBW order on the physical panel after the driver fix.
+
 ## Deployment and development notes
 
 From `esp32/`, run `bash upload_run.sh` with `mpremote`, `picocom` (unless `MONITOR=0`), `python3`, `sha256sum`, and a connected board. Override the default port with `DEVICE`; use `FORCE_UPLOAD=1` for the first upload or an erased filesystem. New runtime files must be added to the upload list. The script runs `python3 -B prepare_routes.py` by default; cache files are generated under ignored `.route-cache-upload/`, without modifying checked-in fixtures. Use `PREPARE_ROUTES=0` to exercise on-device preparation with an uncached GPX. The script uploads files and resets the board; it does not flash MicroPython or install on-device dependencies.
@@ -58,7 +62,7 @@ Desktop route helpers have no shared pinned requirements file. `gpx_downloader.p
 
 ## GUI verification status
 
-Run the host suite from the repository root: `python3 -B -m unittest discover -s esp32/tests -p 'test_*.py'`. It covers touch debounce and modality, cache build/cancel/repair, GNSS freshness, recorder failure/retry, and the display driver's glyph and SPI transfer paths with stubs. **No connected-device validation has been performed.**
+Run the host suite from the repository root: `python3 -B -m unittest discover -s esp32/tests -p 'test_*.py'`. It covers touch debounce and modality, cache build/cancel/repair, GNSS freshness, recorder failure/retry, and the display driver's glyph and SPI transfer paths with stubs. See [the device test handoff](DEVICE_TEST_HANDOFF.md) for hardware results. Full-widget palette coverage is host-tested only; the earlier rounded-control deployment and the corrected RGBW reference order were checked on the board.
 
 ### Connected-device checklist
 

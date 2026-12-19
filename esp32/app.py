@@ -217,7 +217,6 @@ class AppManager:
                 pad_width,
                 56,
                 on_push=self._open_routes,
-                color=0x4208,
                 text="Routes",
             )
         )
@@ -229,7 +228,6 @@ class AppManager:
                 pad_width,
                 56,
                 on_push=self._toggle_ride_panel,
-                color=0x4208,
                 text="Ride",
             )
         )

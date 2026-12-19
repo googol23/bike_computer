@@ -34,6 +34,10 @@ The active wiring is defined in [`esp32/config.py`](esp32/config.py); check it a
 
 Run the script **from `esp32/`**. It uploads the firmware, routes, navigation sprites, and host-prepared route caches, then resets the board and opens `picocom` at 115200 baud. Use `MONITOR=0` to reset and exit without opening a monitor. Leave `FORCE_UPLOAD=1` off for normal incremental uploads; keep it for a fresh or erased board. The upload skips `routes/ride.gpx` so it won't overwrite a saved ride. See [`PROJECT.md`](PROJECT.md) for the hardware checklist.
 
+## Dashboard appearance
+
+Buttons use rounded corners and keep their full rectangular touch targets. Set `UI_THEME` in `esp32/settings.py` to `dark` (default), `light`, or `debug`. Debug adds red, green, blue, and white reference swatches without changing control behavior. Edit `esp32/theme.py` to customize the shared palette. See [the device handoff](DEVICE_TEST_HANDOFF.md) for what has been verified on hardware and what is still pending.
+
 ## Routes and controls
 
 - While stopped, tap **Routes**, choose a GPX, and tap **Go** after its preview appears. **Prev** and **Next** change pages; **Back** also cancels preparation. GPX files go in `esp32/routes/` before upload. The main dashboard shows a route trace, next-turn arrow, and approximate straight-line distance to the maneuver; it does not calculate reroutes.

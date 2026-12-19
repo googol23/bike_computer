@@ -1,10 +1,12 @@
+from theme import COLORS
+
 from .widget import Widget
 
 
 class LocationWidget(Widget):
-    def __init__(self, name, x, y, w, h, color=0xFFFF):
+    def __init__(self, name, x, y, w, h, color=None):
         super().__init__(name, x, y, w, h)
-        self.color = color
+        self.color = COLORS["route_position"] if color is None else color
 
     def update(self, values):
         """

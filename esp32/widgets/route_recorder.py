@@ -3,6 +3,8 @@ import os
 from events import EventType
 from gpx.route_recorder import RouteRecorder
 
+from theme import COLORS
+
 from .buttom import Buttom
 from .buttom_bar import ButtomBar
 from .widget import Widget
@@ -31,8 +33,8 @@ class RouteRecorderWidget(Widget):
         self.visible = False
         self.dirty = True
 
-        self.background_color = 0x0000
-        self.text_color = 0xFFFF
+        self.background_color = COLORS["background"]
+        self.text_color = COLORS["text"]
         self.font_size = 30
         self.padding = 5
         self.row_height = self.font_size + 2 * self.padding
@@ -58,7 +60,6 @@ class RouteRecorderWidget(Widget):
             1,
             1,
             on_push=self._on_start,
-            color=0x4208,
             text="Start",
         )
 
@@ -69,7 +70,6 @@ class RouteRecorderWidget(Widget):
             1,
             1,
             on_push=self._on_pause_resume,
-            color=0x4208,
             text="Pause",
         )
 
@@ -80,7 +80,6 @@ class RouteRecorderWidget(Widget):
             1,
             1,
             on_push=self._on_stop,
-            color=0x4208,
             text="Stop",
         )
 
@@ -91,7 +90,6 @@ class RouteRecorderWidget(Widget):
             1,
             1,
             on_push=self._on_save,
-            color=0x4208,
             text="Save",
         )
         self.buttom_bar.add_buttom(self.buttom_start)
@@ -109,7 +107,6 @@ class RouteRecorderWidget(Widget):
                 w - 10,
                 56,
                 on_push=self._change_brightness,
-                color=0x4208,
                 text=f"Brightness {brightness}%",
             )
             self.widgets.append(self.brightness_button)
@@ -224,6 +221,7 @@ class RouteRecorderWidget(Widget):
                 54,
                 message,
                 self.text_color,
+                bg=self.background_color,
                 font_size=16,
             )
         for widget in self.widgets:

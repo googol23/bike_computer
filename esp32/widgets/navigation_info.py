@@ -2,6 +2,8 @@ from arrow_sprites import SIGN_TO_FILE, ArrowSprites
 from gpx.navigation import NavigationStreamer
 from gpx.utils import distance_2d_m
 
+from theme import COLORS
+
 from .area import AreaWidget
 from .text import TextWidget
 from .widget import Widget
@@ -61,7 +63,7 @@ class NavigationInfoWidget(Widget):
                 self.y,
                 self.w,
                 self.h,
-                0x0000,
+                COLORS["background"],
             ),
             self.desc,
         ]

@@ -1,5 +1,7 @@
 from events import EventType
 
+from theme import COLORS
+
 from .area import AreaWidget
 from .text import TextWidget
 from .widget import Widget
@@ -23,7 +25,7 @@ class TimerWidget(Widget):
         label_x_0 = self.x + (self.w - label_width_pxl) // 2
 
         self.backg_widget = AreaWidget(
-            ("Background " + name), self.x, self.y, self.w, self.h, 0x0000
+            ("Background " + name), self.x, self.y, self.w, self.h, COLORS["background"]
         )
 
         self.label_widget = TextWidget(
@@ -109,8 +111,7 @@ class AlarmWidget(Widget):
         self.pending_alarms = []
 
         self.visible = False
-        self.background_color = 0xF800
-        self.text_color = 0xFFFF
+        self.text_color = COLORS["text"]
         self.font_size = 8
         self.padding = 10
 
@@ -191,18 +192,10 @@ class AlarmWidget(Widget):
             self.y,
             self.w,
             self.h,
-            0x0000,
+            COLORS["background"],
         )
 
         if self.visible and self.current_alarm is not None:
-            # display.fill_rect(
-            #     self.x,
-            #     self.y,
-            #     self.w,
-            #     self.h,
-            #     self.background_color,
-            # )
-
             message = self.current_alarm.message or self.current_alarm.name
 
             display.text(
@@ -212,6 +205,7 @@ class AlarmWidget(Widget):
                 self.h - 2 * self.padding,
                 message,
                 self.text_color,
+                bg=COLORS["background"],
                 font_size=self.font_size,
             )
 
@@ -223,7 +217,7 @@ class CoordinateWidget(Widget):
         super().__init__(name, x, y, w, h, value)
 
     def render(self, display):
-        display.fill_rect(self.x, self.y, self.w, self.h, 0x0000)
+        display.fill_rect(self.x, self.y, self.w, self.h, COLORS["background"])
 
         if len(self.values) < 2:
             text = self.name
@@ -233,15 +227,15 @@ class CoordinateWidget(Widget):
 
             text = f"{lat_str}\n{lon_str} "
 
-        display.text(self.x + 4, self.y + 4, self.w, self.h, text, 0xFFFF)
+        display.text(self.x + 4, self.y + 4, self.w, self.h, text, COLORS["text"], bg=COLORS["background"])
 
         self.dirty = False
 
 
 class LocationWidget(Widget):
-    def __init__(self, name, x, y, w, h, color=0xFFFF):
+    def __init__(self, name, x, y, w, h, color=None):
         super().__init__(name, x, y, w, h)
-        self.color = color
+        self.color = COLORS["route_position"] if color is None else color
 
     def update(self, values):
         """

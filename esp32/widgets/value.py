@@ -1,3 +1,5 @@
+from theme import COLORS
+
 from .area import AreaWidget
 from .text import TextWidget
 from .widget import Widget
@@ -33,7 +35,7 @@ class ValueWidget(Widget):
         values_h = h - label_font_size - padding
 
         self.backg_widget = AreaWidget(
-            ("Background " + name), self.x, self.y, self.w, self.h, 0x0
+            ("Background " + name), self.x, self.y, self.w, self.h, COLORS["background"]
         )
 
         self.label_widget = TextWidget(

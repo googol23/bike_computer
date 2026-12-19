@@ -6,6 +6,8 @@ from gpx.route_cache import RouteEntry
 from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m
 
+from theme import COLORS
+
 from .navigation_info import NavigationInfoWidget
 from .route import RouteWidget
 from .route_list import RouteListWidget
@@ -238,7 +240,7 @@ class NavigationWidget(Widget):
                 self.y,
                 self.w,
                 self.h,
-                0x0000,
+                COLORS["background"],
             )
 
             self.clear_before_render = False

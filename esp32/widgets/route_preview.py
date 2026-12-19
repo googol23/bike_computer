@@ -3,14 +3,12 @@ import math
 from gpx.route_cache import RouteCacheBinary
 from gpx.utils import rdp
 
+from theme import COLORS
+
 from .widget import Widget
 
 
 class RoutePreviewWidget(Widget):
-    BACKGROUND_COLOR = 0x0000
-    TEXT_COLOR = 0xFFFF
-    ROUTE_COLOR = 0xFFFF
-
     PADDING = 5
 
     TITLE_FONT_SIZE = 8
@@ -36,9 +34,9 @@ class RoutePreviewWidget(Widget):
         # Widget-local projected route points.
         self.preview_points: list[tuple[int, int]] = []
 
-        self.background_color = self.BACKGROUND_COLOR
-        self.text_color = self.TEXT_COLOR
-        self.route_color = self.ROUTE_COLOR
+        self.background_color = COLORS["background"]
+        self.text_color = COLORS["text"]
+        self.route_color = COLORS["route_line"]
 
         self.padding = self.PADDING
 

@@ -1,3 +1,6 @@
+from theme import ARROW_COLOR_ROLES, COLORS
+
+
 ARROW_SIZE = 128
 
 SIGN_TO_FILE = {
@@ -39,6 +42,9 @@ class ArrowSprites:
         while i < len(self.data):
             count = int.from_bytes(self.data[i : i + 2], "little")
             value = int.from_bytes(self.data[i + 2 : i + 4], "little")
+            role = ARROW_COLOR_ROLES.get(value)
+            if role is not None:
+                value = COLORS[role]
             i += 4
             if j + count * 2 > len(self.pixels):
                 raise ValueError("Arrow sprite exceeds its dimensions")

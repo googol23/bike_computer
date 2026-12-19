@@ -227,3 +227,6 @@ esp32/*.md
 /esp32/.route-cache-upload/
 /esp32/routes/ride.gpx
 /esp32/routes/ride.gpx.part
+
+# Generated host dashboard previews
+/esp32/render_debug/*.png

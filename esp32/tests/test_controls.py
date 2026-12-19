@@ -8,7 +8,9 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import settings
 from events import EventType
+from theme import COLORS, LIGHT, REFERENCE_SWATCHES, button_palette
 from gpx.route_recorder import RouteRecorder
 from widgets.buttom import Buttom
 from widgets.buttom_bar import ButtomBar
@@ -21,6 +23,7 @@ class FakeDisplay:
     def __init__(self):
         self.rects = []
         self.labels = []
+        self.text_backgrounds = []
 
     def fill_rect(self, *args):
         self.rects.append(args)
@@ -30,6 +33,7 @@ class FakeDisplay:
 
     def text(self, x, y, w, h, text, color, **kwargs):
         self.labels.append((x, y, w, h, text, color))
+        self.text_backgrounds.append(kwargs.get("bg"))
 
 
 class FakeRecorder:
@@ -83,18 +87,77 @@ class ControlTests(unittest.TestCase):
         button.handle_touch((30, 40), EventType.SINGLE_TAP)
         self.assertEqual(pushed, [True])
 
+    def test_rounded_button_preserves_corners_label_and_hit_target(self):
+        pushed = Mock()
+        button = Buttom("round", 5, 10, 100, 56, on_push=pushed, text="Ride")
+        for enabled, color in ((True, 0x4B4F), (False, 0x3188)):
+            button.enabled = enabled
+            display = FakeDisplay()
+            button.render(display)
+            painted = {
+                (px, py)
+                for x, y, w, h, fill in display.rects
+                for px in range(x, x + w)
+                for py in range(y, y + h)
+                if fill == color
+            }
+            for corner in ((5, 10), (104, 10), (5, 65), (104, 65)):
+                self.assertNotIn(corner, painted)
+            for edge in ((5, 38), (104, 38), (55, 10), (55, 65)):
+                self.assertIn(edge, painted)
+            self.assertEqual(painted, {(109 - x, 75 - y) for x, y in painted})
+            x, y, w, h, label, _ = display.labels[0]
+            self.assertEqual(label, "Ride")
+            self.assertTrue(all((px, py) in painted for px in range(x, x + w)
+                                for py in range(y, y + h)))
+            button.handle_touch((5, 10), EventType.SINGLE_TAP)
+        pushed.assert_called_once()
+
+    def test_button_theme_reference_order_and_light_text(self):
+        for mode in ("dark", "light", "debug", "unknown"):
+            with patch.object(settings, "UI_THEME", mode):
+                button = Buttom("theme", 5, 10, 100, 56, text="Routes")
+            display = FakeDisplay()
+            button.render(display)
+            self.assertEqual(display.rects[0][-1], button_palette(mode)[0])
+            self.assertEqual(display.labels[0][-1], button_palette(mode)[1])
+            if mode == "debug":
+                self.assertEqual(tuple(rect[-1] for rect in display.rects[-4:]),
+                                 REFERENCE_SWATCHES)
+                self.assertEqual([rect[0] for rect in display.rects[-4:]],
+                                 [17, 36, 55, 74])
+            else:
+                self.assertFalse(any(rect[-1] in REFERENCE_SWATCHES for rect in display.rects))
+
+    def test_light_theme_recorder_surface_and_message(self):
+        with patch.dict(COLORS, LIGHT), patch.object(settings, "UI_THEME", "light"):
+            recorder = RouteRecorderWidget("recorder", 5, 174, 310, 208,
+                                           recorder=FakeRecorder(), can_record=False)
+            display = FakeDisplay()
+            recorder.open()
+            recorder.render(display)
+        self.assertEqual(display.rects[0][-1], LIGHT["background"])
+        message = next(i for i, label in enumerate(display.labels)
+                       if label[4] == "GNSS required to record")
+        self.assertEqual(display.labels[message][-1], LIGHT["text"])
+        self.assertEqual(display.text_backgrounds[message], LIGHT["background"])
+
     def test_bar_layout_and_text_follow_button_bounds(self):
-        buttons = [
-            Buttom(label, 0, 0, 1, 1, color=0x4208, text=label)
-            for label in ("Start", "Pause", "Stop", "Save")
-        ]
+        with patch.object(settings, "UI_THEME", "dark"):
+            buttons = [
+                Buttom(label, 0, 0, 1, 1, color=0x4208, text=label)
+                for label in ("Start", "Pause", "Stop", "Save")
+            ]
         bar = ButtomBar("controls", 30, 40, 320, 100, buttons=buttons)
         display = FakeDisplay()
         bar.render(display)
         for button in buttons:
+            inset = (button.h - button.text.h) // 2
+            self.assertGreater(inset, 0)
+            self.assertLessEqual(inset, 12)
             self.assertEqual(
-                (button.text.x, button.text.y, button.text.w, button.text.h),
-                (button.x, button.y, button.w, button.h),
+                (button.text.x, button.text.y, button.text.w),
+                (button.x, button.y + inset, button.w),
             )
             label = next(item for item in display.labels if item[4] == button.text.text)
             self.assertTrue(button.x <= label[0] < button.x + button.w)
@@ -108,9 +171,11 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(len(set(b.x for b in buttons)), 1)
         self.assertEqual(len(set(b.y for b in buttons)), 4)
         for button in buttons:
+            inset = (button.h - button.text.h) // 2
+            self.assertEqual(inset, 0)  # This compact layout leaves no room around the label.
             self.assertEqual(
-                (button.text.x, button.text.y, button.text.w, button.text.h),
-                (button.x, button.y, button.w, button.h),
+                (button.text.x, button.text.y, button.text.w),
+                (button.x, button.y + inset, button.w),
             )
 
     def test_route_rows_match_drawn_bounds_on_each_page(self):

@@ -38,6 +38,7 @@ with patch.dict(
     ).NavigationInfoWidget
     ElevationWidget = importlib.import_module("widgets.elevation").ElevationWidget
 from arrow_sprites import ArrowSprites
+from theme import COLORS, LIGHT
 
 
 class FakeDisplay:
@@ -210,6 +211,15 @@ class NavigationDisplayTests(unittest.TestCase):
                     self.assertEqual(display.dirty, [])
                 self.assertEqual(display.buffer, expected)
                 self.assertEqual(len(display.buffer), display.w * display.h * 2)
+
+    def test_light_theme_recolors_navigation_sprite(self):
+        runs = bytes.fromhex("01000000 0100ffff 0100cb5a")
+        with patch.dict(COLORS, LIGHT), patch("builtins.open", return_value=io.BytesIO(runs)):
+            arrow = ArrowSprites(FakeDisplay(), 0, w=3, h=1)
+        expected = b"".join(LIGHT[role].to_bytes(2, "little") for role in (
+            "background", "navigation_arrow", "navigation_arrow_edge",
+        ))
+        self.assertEqual(arrow.pixels, expected)
 
     def test_sprite_rejects_bad_sign_and_corrupt_data(self):
         display = FakeDisplay()

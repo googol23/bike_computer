@@ -1,5 +1,7 @@
 from gpx.streamer import GPXStreamer
 
+from theme import COLORS
+
 from .location import LocationWidget
 from .widget import Widget
 
@@ -11,7 +13,7 @@ class ElevationWidget(Widget):
         self.streamer: GPXStreamer | None = None
 
         self.location_widget = LocationWidget(
-            "location_on_elevation_profile", 0, 0, 5, 5, 0xFFFF
+            "location_on_elevation_profile", 0, 0, 5, 5, COLORS["elevation_position"]
         )
         self.widgets = [self.location_widget]
 
@@ -136,29 +138,9 @@ class ElevationWidget(Widget):
 
         return self.screen_points
 
-    def slope_to_color(self, slope):
-        # negative = white (as you already decided)
-        return 0xFFFFFF
-        if slope < 0:
-            return 0xFFFFFF
-
-        # convert to m/km if slope is in meters per meter or similar
-        s = (
-            slope * 1000
-        )  # adjust ONLY if your slope is km-based; remove if already m/km
-
-        if s < 50:
-            return 0x00FF00  # green (easy)
-
-        elif s < 120:
-            return 0xFFA500  # orange (medium)
-
-        else:
-            return 0xFF0000  # red (hard)
-
     def render(self, display):
         print(f"Rendering {self.name}: {len(self.screen_points)}")
-        display.fill_rect(self.x, self.y, self.w, self.h, 0x0000)
+        display.fill_rect(self.x, self.y, self.w, self.h, COLORS["background"])
 
         if len(self.screen_points) < 2:
             self.dirty = False
@@ -172,7 +154,7 @@ class ElevationWidget(Widget):
             if x1 == x2 and y1 == y2:
                 continue
 
-            display.line(self.x + x1, self.y + y1, self.x + x2, self.y + y2, 0xFFFFF)
+            display.line(self.x + x1, self.y + y1, self.x + x2, self.y + y2, COLORS["elevation_line"])
 
         print(f"buffer fillled")
         self.location_widget.render(display, "triangle down")

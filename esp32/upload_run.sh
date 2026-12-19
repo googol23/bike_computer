@@ -67,6 +67,7 @@ upload dev_controler/htu21/htu21.py
 # Configuration
 upload config.py
 upload settings.py
+upload theme.py
 
 # Fonts
 upload arial16.py

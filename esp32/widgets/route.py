@@ -1,6 +1,8 @@
 from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m
 
+from theme import COLORS
+
 from .location import LocationWidget
 from .map_scale import MapScale
 from .widget import Widget
@@ -19,7 +21,7 @@ class RouteWidget(Widget):
         self.padding = 10
         self.streamer: GPXStreamer | None = None
 
-        self.location_widget = LocationWidget("location_on_route", 0, 0, 5, 5, 0xFF00)
+        self.location_widget = LocationWidget("location_on_route", 0, 0, 5, 5, COLORS["route_position"])
 
         self.min_lat = 0
         self.max_lat = 0
@@ -191,13 +193,13 @@ class RouteWidget(Widget):
 
     def render(self, display):
 
-        display.fill_rect(self.x, self.y, self.w, self.h, 0x0000)
+        display.fill_rect(self.x, self.y, self.w, self.h, COLORS["background"])
 
         for i in range(1, len(self.screen_points)):
             x1, y1 = self.screen_points[i - 1]
             x2, y2 = self.screen_points[i]
 
-            display.line(self.x + x1, self.y + y1, self.x + x2, self.y + y2, 0xFFFFF)
+            display.line(self.x + x1, self.y + y1, self.x + x2, self.y + y2, COLORS["route_line"])
 
         # The background clear invalidated both child widgets.
         self.location_widget.dirty = True

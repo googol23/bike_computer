@@ -46,6 +46,25 @@ except AttributeError:
         return int(value**0.5)
 
 
+try:
+    from micropython import viper
+except ImportError:  # CPython host tests
+    def viper(func):
+        return func
+
+    def ptr8(buffer):
+        return buffer
+
+
+@viper
+def _swap_rgb565(buffer, start: int, end: int):
+    pixels = ptr8(buffer)
+    for i in range(start, end, 2):
+        low = pixels[i]
+        pixels[i] = pixels[i + 1]
+        pixels[i + 1] = low
+
+
 class ST7796DisplayPSRAM:
     """Full-framebuffer ST7796 driver optimized for ESP32-S3 + PSRAM.
 
@@ -280,15 +299,24 @@ class ST7796DisplayPSRAM:
         try:
             stride = self.w * 2
             if x0 == 0 and x1 == self.w - 1:
-                self.spi.write(self._buffer_view[y0 * stride : (y1 + 1) * stride])
+                self._write_pixels(y0 * stride, (y1 + 1) * stride)
             else:
                 row_bytes = (x1 - x0 + 1) * 2
                 offset = y0 * stride + x0 * 2
                 for _ in range(y0, y1 + 1):
-                    self.spi.write(self._buffer_view[offset : offset + row_bytes])
+                    self._write_pixels(offset, offset + row_bytes)
                     offset += stride
         finally:
             self.cs(1)
+
+    def _write_pixels(self, start, end):
+        # framebuf stores native little-endian RGB565; the panel clocks the
+        # high byte first. Restore native storage even if the SPI write fails.
+        _swap_rgb565(self.buffer, start, end)
+        try:
+            self.spi.write(self._buffer_view[start:end])
+        finally:
+            _swap_rgb565(self.buffer, start, end)
 
     def flush_full(self):
         """Force one zero-copy full-screen transfer and return elapsed ms."""

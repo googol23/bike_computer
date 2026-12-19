@@ -1,11 +1,11 @@
+from theme import COLORS
+
 from .widget import Widget
 
 
 class MapScale(Widget):
     """Displays a map scale using a horizontal ruler and two end ticks."""
 
-    COLOR = 0xFFFF       # White
-    BACKGROUND = 0x0000  # Black
     FONT_SIZE = 8
 
     TICK_HEIGHT = 6
@@ -50,7 +50,7 @@ class MapScale(Widget):
         #     self.y,
         #     self.w,
         #     self.h,
-        #     self.BACKGROUND,
+        #     COLORS["background"],
         # )
 
         label = self._format_scale()
@@ -65,7 +65,7 @@ class MapScale(Widget):
             ruler_x0,
             ruler_y,
             self.w,
-            self.COLOR,
+            COLORS["map_scale"],
         )
 
         # Left and right ticks.
@@ -73,14 +73,14 @@ class MapScale(Widget):
             ruler_x0,
             ruler_y - self.TICK_HEIGHT,
             self.TICK_HEIGHT + 1,
-            self.COLOR,
+            COLORS["map_scale"],
         )
 
         display.v_line(
             ruler_x1,
             ruler_y - self.TICK_HEIGHT,
             self.TICK_HEIGHT + 1,
-            self.COLOR,
+            COLORS["map_scale"],
         )
 
         text_y = ruler_y + self.TEXT_GAP
@@ -96,8 +96,8 @@ class MapScale(Widget):
                 min(text_width, self.w),
                 text_h,
                 label,
-                self.COLOR,
-                bg=self.BACKGROUND,
+                COLORS["map_scale"],
+                bg=COLORS["background"],
                 font_size=self.FONT_SIZE,
             )
 

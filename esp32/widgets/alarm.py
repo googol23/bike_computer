@@ -1,3 +1,5 @@
+from theme import COLORS
+
 from .widget import Widget
 
 
@@ -10,8 +12,7 @@ class AlarmWidget(Widget):
         self.pending_alarms = []
 
         self.visible = False
-        self.background_color = 0xF800
-        self.text_color = 0xFFFF
+        self.text_color = COLORS["text"]
         self.font_size = 16
         self.padding = 5
 
@@ -97,18 +98,10 @@ class AlarmWidget(Widget):
             self.y,
             self.w,
             self.h,
-            0x0000,
+            COLORS["background"],
         )
 
         if self.visible and self.current_alarm is not None:
-            # display.fill_rect(
-            #     self.x,
-            #     self.y,
-            #     self.w,
-            #     self.h,
-            #     self.background_color,
-            # )
-
             message = self.current_alarm.message or self.current_alarm.name
 
             display.text(
@@ -118,6 +111,7 @@ class AlarmWidget(Widget):
                 self.h - 2 * self.padding,
                 message,
                 self.text_color,
+                bg=COLORS["background"],
                 font_size=self.font_size,
             )
 

@@ -4,6 +4,8 @@ import os
 from events import EventType
 from gpx.route_cache import RouteEntry, ensure_route_cache, prepare_route_steps
 
+from theme import COLORS
+
 from .buttom import Buttom
 from .route_preview import RoutePreviewWidget
 from .text import TextWidget
@@ -37,8 +39,8 @@ class RouteListWidget(Widget):
         self.selected_index = None
         self.current_page = 0
 
-        self.background_color = 0x0000
-        self.text_color = 0xFFFF
+        self.background_color = COLORS["background"]
+        self.text_color = COLORS["text"]
 
         self.font_size = 16
         self.padding = 5
@@ -82,7 +84,6 @@ class RouteListWidget(Widget):
             buttom_h,
             on_push=self.previous_page,
             text="Prev",
-            color=0x4208,
             text_padding=0,
         )
 
@@ -94,7 +95,6 @@ class RouteListWidget(Widget):
             buttom_h,
             on_push=self.next_page,
             text="Next",
-            color=0x4208,
             text_padding=0,
         )
 
@@ -106,7 +106,6 @@ class RouteListWidget(Widget):
             buttom_h,
             on_push=self._start_selected,
             text="Go",
-            color=0x4208,
             text_padding=0,
         )
 
@@ -118,7 +117,6 @@ class RouteListWidget(Widget):
             buttom_h,
             on_push=self.dismiss,
             text="Back",
-            color=0x4208,
             text_padding=0,
         )
 
@@ -503,7 +501,7 @@ class RouteListWidget(Widget):
             end_index,
         ):
             row_color = (
-                0x4208 if index == self.selected_index else self.background_color
+                COLORS["selected_row"] if index == self.selected_index else self.background_color
             )
             display.fill_rect(
                 self.list_panel_x,
