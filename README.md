@@ -52,6 +52,8 @@ Disable Tactical Stealth Mode and start **Broadcast Heart Rate** on the watch. W
 
 `firmware/esp32/src/settings.py` enables HR by default. `HR_ENABLED = False` restores the two-button dashboard without importing HR code. `HR_DEVICE_NAME` selects the exact advertised watch name; `HR_ZONES` accepts five contiguous, inclusive cycling BPM ranges. With no configured ranges, BPM still appears alongside **Set zones**. The latest valid value is shown every five seconds by default. See [the HR acceptance checklist](docs/PROJECT.md#hr-acceptance-pending) for hardware status.
 
+To change sensors, start broadcast on the new watch and tap **HR → Connect** while stopped. Tap a discovered sensor to connect, **Next** for more results, **Rescan** to refresh, or **Back** to return without choosing. The picker shows up to six connectable HR broadcasters and uses the address suffix to distinguish identical names. Devices that hide the HR service in their advertisement are listed only if their name matches the configured fallback. A selection overrides the default for this boot and survives leaving and reopening HR; after restart the saved configuration is used again.
+
 ## Project layout
 
 | Path | Purpose |

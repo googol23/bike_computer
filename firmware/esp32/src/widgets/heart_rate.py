@@ -6,6 +6,7 @@ import settings
 from ble_hr_client import HeartRateClient, _MAX_MS
 from theme import COLORS, HR_ZONE_SEGMENTS
 
+from .buttom import Buttom
 from .widget import Widget
 
 
@@ -63,20 +64,110 @@ class HeartRateWidget(Widget):
         self._fields = 0
         self._full = False
         self._painted_zone = None
+        self._picking = False
+        self._page = 0
+        self._controls_enabled = True
+        self.connect_button = Buttom("HR_CONNECT", x + 5, y + 168, 90, 34,
+                                     on_push=self._open_picker, text="Connect", text_padding=2)
+        self._rows = [
+            Buttom("HR_SENSOR", x + 5, y + 30 + 40 * i, w - 10, 36,
+                   on_push=lambda i=i: self._choose(i), text="Sensor")
+            for i in range(3)
+        ]
+        self._back = Buttom("HR_BACK", x + 5, y + 168, 90, 34,
+                            on_push=self._leave_picker, text="Back")
+        self._rescan = Buttom("HR_RESCAN", x + 105, y + 168, 90, 34,
+                              on_push=self._open_picker, text="Rescan")
+        self._next = Buttom("HR_NEXT", x + 205, y + 168, 90, 34,
+                            on_push=self._next_page, text="Next")
+        self._picker_buttons = tuple(self._rows) + (self._back, self._rescan, self._next)
+        self._sync_controls()
 
     def open(self):
         super().open()
         self._full = True
         self._fields = self.BPM_DIRTY | self.STATUS_DIRTY | self.ZONE_DIRTY
         self.status = "Searching"
+        self._picking = False
+        self._sync_controls()
         self.client.start()
 
     def close(self):
         super().close()
         self.client.stop()
+        self._picking = False
+        self._sync_controls()
         self._published_ms = None
         self._set_bpm(None)
         self.dirty = False
+
+    def _sync_controls(self):
+        self.connect_button.visible = not self._picking
+        self.connect_button.enabled = self._controls_enabled
+        self.connect_button.dirty = True
+        self.widgets = self._picker_buttons if self._picking else (self.connect_button,)
+        count = len(self.client.candidates)
+        for i, button in enumerate(self._rows):
+            index = self._page * len(self._rows) + i
+            button.visible = self._picking and index < count
+            button.enabled = self._controls_enabled
+        self._next.enabled = self._controls_enabled and count > len(self._rows)
+        self._rescan.enabled = self._controls_enabled and self.status != "Searching"
+        self._back.enabled = self._controls_enabled
+
+    def _render_sensor_row(self, display, button, index):
+        device, name = self.client.candidates[index]
+        address = getattr(device, "addr", b"")
+        suffix = " [%02X%02X%02X]" % tuple(address[-3:]) if len(address) >= 3 else ""
+        name = (name or "HR sensor")[:24]
+        available = button.w - 2 * button.text.padding
+        while name and display.text_width(name + suffix, button.text.font_size) > available:
+            name = name[:-1]
+        button.text.set_text(name + suffix)
+        button.render(display)
+
+    def set_controls_enabled(self, enabled):
+        if enabled != self._controls_enabled:
+            self._controls_enabled = enabled
+            if self._picking and not enabled:
+                self._leave_picker()
+            else:
+                self._sync_controls()
+                if self.visible:
+                    self.dirty = True
+                    self.request_render()
+
+    def _open_picker(self):
+        if not self._controls_enabled:
+            return
+        self.client.stop()
+        self._picking = True
+        self._page = 0
+        self._set_bpm(None)
+        self._set_status("Searching")
+        self._refresh_picker()
+        self.client.start(pick=True)
+
+    def _refresh_picker(self):
+        self._sync_controls()
+        self._full = self.dirty = True
+        self.request_render()
+
+    def _leave_picker(self):
+        self.client.stop()
+        self.open()
+        self.request_render()
+
+    def _next_page(self):
+        self._page = 1 - self._page
+        self._refresh_picker()
+
+    def _choose(self, row):
+        index = self._page * len(self._rows) + row
+        if self._controls_enabled and index < len(self.client.candidates):
+            device, _ = self.client.candidates[index]
+            self.client.select_device(device)
+            self._leave_picker()
 
     def _set_bpm(self, bpm):
         if bpm == self.bpm:
@@ -111,6 +202,9 @@ class HeartRateWidget(Widget):
             return
         self._set_bpm(None)
         self._set_status(status)
+        if self._picking:
+            self._refresh_picker()
+            return
         if self.dirty:
             self.request_render()
 
@@ -142,15 +236,27 @@ class HeartRateWidget(Widget):
             )
 
     def _segment(self, display, index):
-        width = (self.w - 24) // 5
-        x = self.x + 4 + index * (width + 4)
-        y = self.y + 174
+        width = (self.w - 124) // 5
+        x = self.x + 105 + index * (width + 4)
+        y = self.y + 177
         outline = COLORS["text"] if index == self.zone else COLORS["background"]
         display.fill_rect(x, y, width, 18, outline)
         display.fill_rect(x + 2, y + 2, width - 4, 14, HR_ZONE_SEGMENTS[index])
 
     def render(self, display):
         if not self.visible or not self.dirty:
+            return
+        if self._picking:
+            if self._full:
+                display.fill_rect(self.x, self.y, self.w, self.h, COLORS["background"])
+                status = "First 6 sensors" if self.client.more_sensors else self.status
+                self._line(display, 4, 24, status, 16, False)
+                for i, button in enumerate(self._rows):
+                    if button.visible:
+                        self._render_sensor_row(display, button, self._page * len(self._rows) + i)
+                for button in (self._back, self._rescan, self._next):
+                    button.render(display)
+            self._full = self.dirty = False
             return
         if self._full:
             display.fill_rect(self.x, self.y, self.w, self.h, COLORS["background"])
@@ -169,5 +275,7 @@ class HeartRateWidget(Widget):
                 if self._full or index == self.zone or index == self._painted_zone:
                     self._segment(display, index)
             self._painted_zone = self.zone
+        if self.connect_button.dirty:
+            self.connect_button.render(display)
         self._full = self.dirty = False
         self._fields = 0

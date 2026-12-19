@@ -7,6 +7,7 @@ import settings
 
 # MicroPython ticks_diff intervals must fit strictly inside half the period.
 _MAX_MS = (1 << 29) - 1
+MAX_SENSORS = 6
 
 
 def timing_ms(value, default):
@@ -54,13 +55,18 @@ class HeartRateClient:
         self.retry_ms = min(timing_ms(settings.HR_RETRY_MS, 15000), cap)
         self.retry_max_ms = cap
         self.name = settings.HR_DEVICE_NAME or None
+        self.candidates = ()
+        self.more_sensors = False
+        self.preferred_device = None
+        self._pick = False
         self._session = 0
         self._visible = False
         self._task = None
         self._running = self._cleaning = self._interrupted = False
 
-    def start(self):
+    def start(self, pick=False):
         if not self._visible:
+            self._pick = pick
             self._visible = True
             self._session += 1
             self.status = "Searching"
@@ -74,6 +80,8 @@ class HeartRateClient:
         self._visible = False
         self._session += 1
         self.status = "Idle"
+        self.candidates = ()
+        self.more_sensors = False
         self._clear()
         self._interrupt()
 
@@ -113,7 +121,10 @@ class HeartRateClient:
         async for result in scanner:
             if not result.connectable:
                 continue
-            if self.name is not None:
+            if self.preferred_device is not None:
+                if result.device != self.preferred_device:
+                    continue
+            elif self.name is not None:
                 if result.name() != self.name:
                     continue
             elif service_uuid not in result.services():
@@ -123,17 +134,43 @@ class HeartRateClient:
             device = result.device
         return (None, "Select sensor") if ambiguous else (device, "No sensor")
 
-    async def _discover(self, central, service_uuid, timeout):
+    async def _collect(self, scanner, service_uuid):
+        sensors = []
+        more = False
+        async for result in scanner:
+            if not result.connectable:
+                continue
+            for index, (device, name) in enumerate(sensors):
+                if result.device == device:
+                    if not name:
+                        sensors[index] = (device, result.name())
+                    break
+            else:
+                name = result.name()
+                if service_uuid not in result.services() and not (self.name and name == self.name):
+                    continue
+                if len(sensors) < MAX_SENSORS:
+                    sensors.append((result.device, name))
+                else:
+                    more = True
+        return tuple(sensors), more
+
+    def select_device(self, device):
+        self.preferred_device = device
+
+    async def _discover(self, central, service_uuid, timeout, pick=False):
         # A configured name may be delivered in the scan response.
         scanner = central.scan(
             self.scan_ms, interval_us=60000, window_us=30000,
-            active=self.name is not None,
+            active=pick or self.name is not None,
         )
         try:
             # Keep scan operations in this worker so cancellation cannot
             # leave a detached asyncio.wait_for child during teardown.
             with timeout(None, min(self.scan_ms + 200, _MAX_MS)):
                 await scanner.__aenter__()
+                if pick:
+                    return await self._collect(scanner, service_uuid)
                 return await self._select(scanner, service_uuid)
         finally:
             # __aexit__ stops the controller scan, then waits for its done IRQ.
@@ -158,6 +195,16 @@ class HeartRateClient:
                 central, service_uuid, measurement_uuid, ble, timeout, errors = _load_ble()
             except (ImportError, AttributeError):
                 self._state(session, "BLE unavailable")
+                return
+            if self._pick:
+                try:
+                    candidates, more = await self._discover(central, service_uuid, timeout, pick=True)
+                except errors:
+                    self._state(session, "Scan failed")
+                else:
+                    if self._current(session):
+                        self.candidates, self.more_sensors = candidates, more
+                        self._state(session, "Choose sensor" if candidates else "No sensor")
                 return
             delay = self.retry_ms
             while self._current(session):

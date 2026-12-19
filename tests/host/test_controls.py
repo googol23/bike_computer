@@ -12,6 +12,7 @@ import settings
 from events import EventType
 from theme import COLORS, LIGHT, REFERENCE_SWATCHES, button_palette
 from gpx.route_recorder import RouteRecorder
+from hud import Hud
 from widgets.buttom import Buttom
 from widgets.buttom_bar import ButtomBar
 from widgets.navigation import NavigationWidget
@@ -177,6 +178,26 @@ class ControlTests(unittest.TestCase):
                 (button.text.x, button.text.y, button.text.w),
                 (button.x, button.y + inset, button.w),
             )
+
+    def test_nested_button_feedback_does_not_render_modal_or_hidden_button(self):
+        display = FakeDisplay()
+        hud = Hud(display)
+        with patch.object(RouteListWidget, "load_routes"):
+            picker = RouteListWidget("routes", 5, 174, 310, 208)
+            picker.open()
+        hud.modal = picker
+        back = picker.button_exit
+        point = (back.x + 1, back.y + 1)
+        self.assertIs(hud.touch_target(point), back)
+        self.assertTrue(hud.set_button_pressed(back, point, True))
+        hud.render()
+        self.assertEqual(display.rects[0][-1], back.pressed_color)
+        self.assertEqual([label[4] for label in display.labels], ["Back"])
+        display.rects.clear()
+        self.assertTrue(hud.set_button_pressed(back, point, False))
+        picker.dismiss()
+        hud.render()
+        self.assertEqual(display.rects, [])
 
     def test_route_rows_match_drawn_bounds_on_each_page(self):
         with patch.object(RouteListWidget, "load_routes"):

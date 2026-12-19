@@ -1,4 +1,5 @@
 from events import EventType
+from widgets.buttom import Buttom
 
 
 class Hud:
@@ -6,6 +7,7 @@ class Hud:
         self.widgets = {}
         self.display = display
         self.modal = None
+        self._button_feedback = None
 
     def add_widget(self, widget):
         self.widgets[widget.name] = widget
@@ -27,7 +29,21 @@ class Hud:
         if target is not None:
             target.handle_touch(point, EventType.SINGLE_TAP)
 
+    def set_button_pressed(self, target, point, pressed):
+        if not isinstance(target, Buttom) or target.pressed == pressed:
+            return False
+        target.pressed = pressed
+        self._button_feedback = (target, point)
+        return True
+
     def render(self):
         for widget in self.widgets.values():
             if widget.dirty:
                 widget.render(self.display)
+        # Nested buttons need feedback without repainting the entire picker
+        # or recorder. Recheck ownership in case a modal or panel replaced it.
+        if self._button_feedback is not None:
+            target, point = self._button_feedback
+            self._button_feedback = None
+            if self.touch_target(point) is target:
+                target.render(self.display)

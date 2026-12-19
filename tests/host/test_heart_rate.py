@@ -42,6 +42,43 @@ class HeartRateTests(unittest.TestCase):
         tick_patch.start()
         self.addCleanup(tick_patch.stop)
 
+    def test_picker_taps_choose_second_page_and_respect_motion_lock(self):
+        app = AppManager(None, None, None, [])
+        widget = app.hud.widgets["HEART_RATE"]
+        route = object()
+        app.hud.widgets["NAVIGATION"].streamer = route
+
+        def tap(button):
+            app._tap((button.x + 1, button.y + 1))
+
+        with patch.object(widget.client, "_start_worker"):
+            tap(app.hud.widgets["HR_TOGGLE"])
+            tap(widget.connect_button)
+            self.assertTrue(widget._picking)
+            self.assertTrue(widget.client._pick)
+            devices = [object() for _ in range(4)]
+            widget.client.candidates = tuple((device, "Sensor") for device in devices)
+            widget._state_changed("Choose sensor")
+            tap(widget._next)
+            tap(widget._rows[0])
+            self.assertIs(widget.client.preferred_device, devices[3])
+            self.assertFalse(widget._picking or widget.client._pick)
+            tap(widget.connect_button)
+            app._gps_status = "GPS ready"
+            app._last_vel = settings.MOVING_SPEED_KMH
+            app._update_ride_status()
+            self.assertTrue(widget.visible)
+            self.assertFalse(widget._picking or widget.connect_button.enabled)
+            self.assertIs(app.hud.widgets["NAVIGATION"].streamer, route)
+
+    def test_missing_optional_widget_keeps_regular_dashboard(self):
+        with patch.dict(sys.modules, {"widgets.heart_rate": None}):
+            app = AppManager(None, None, None, [])
+        self.assertIsNone(app._optional_panel)
+        self.assertNotIn("HR_TOGGLE", app.hud.widgets)
+        app._toggle_ride_panel()
+        self.assertTrue(app.hud.widgets["ROUTE_RECORDER"].visible)
+
     def test_packets(self):
         for packet, expected in (
             ("00 8E", 142), ("01 8E 00", 142), ("01 2C 01", 300),
@@ -71,7 +108,7 @@ class HeartRateTests(unittest.TestCase):
 
     def test_light_theme_panel_text_and_zone_outline(self):
         display = Mock()
-        display.text_width.side_effect = lambda text, size: len(text) * size // 2
+        display.text_width.side_effect = lambda text, font_size: len(text) * font_size // 2
         with patch.dict(COLORS, LIGHT), patch.object(settings, "HR_ZONES", ZONES):
             widget = HeartRateWidget("HR", 5, 174, 310, 208, Mock())
             with patch.object(widget.client, "start"):
@@ -82,9 +119,10 @@ class HeartRateTests(unittest.TestCase):
         self.assertIn("142", [item.args[4] for item in display.text.call_args_list])
         for item in display.text.call_args_list:
             self.assertEqual(item.args[5], LIGHT["text"])
-            self.assertEqual(item.kwargs["bg"], LIGHT["background"])
-        display.fill_rect.assert_any_call(131, 348, 57, 18, LIGHT["text"])
-        display.fill_rect.assert_any_call(133, 350, 53, 14, HR_ZONE_SEGMENTS[2])
+            if item.args[4] != "Connect":
+                self.assertEqual(item.kwargs["bg"], LIGHT["background"])
+        display.fill_rect.assert_any_call(192, 351, 37, 18, LIGHT["text"])
+        display.fill_rect.assert_any_call(194, 353, 33, 14, HR_ZONE_SEGMENTS[2])
 
     def test_cadence_wrap_stale_and_identical_sample_spi(self):
         import importlib
@@ -465,6 +503,30 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.client.start()
         await self.until(lambda: self.ble.stage == "notify")
         self.assertTrue(self.ble.active_scan and self.ble.connected)
+
+    async def test_manual_picker_filters_and_only_connects_after_selection(self):
+        self.ble.ambiguous = True
+        self.client.name = "old watch"
+        self.client.start(pick=True)
+        await self.until(lambda: self.client._task is None)
+        self.assertEqual(self.client.status, "Choose sensor")
+        self.assertFalse(self.ble.connected or self.ble.scanning)
+        self.assertTrue(self.ble.active_scan)
+        self.assertEqual([name for _, name in self.client.candidates], ["watch", "watch"])
+        self.client.select_device(self.client.candidates[0][0])
+        self.client.stop()
+        self.assertEqual(self.client.candidates, ())
+        self.client.start()
+        await self.until(lambda: self.ble.stage == "notify")
+        self.assertTrue(self.ble.connected)
+
+    async def test_picker_cancel_releases_scan_without_background_retry(self):
+        self.ble.stall = "scan"
+        self.client.start(pick=True)
+        await self.until(lambda: self.ble.scanning)
+        await self.stop()
+        self.assertEqual(self.client.candidates, ())
+        self.assertEqual(self.ble.retries, [])
 
     async def test_missing_dependency(self):
         with patch.object(transport, "_load_ble", side_effect=ImportError):

@@ -99,7 +99,7 @@ class AppManager:
         alarm_panel_height = pad_height // 2
         alarm_panel_y = TFT_HEIGHT - margin - alarm_panel_height
         controls_y = alarm_panel_y - 61
-        self.touch_handler = TouchHandler(self.hud.touch_target, self._tap)
+        self.touch_handler = TouchHandler(self.hud.touch_target, self._tap, self._press_feedback)
 
         # TIMER
         pad_width = (TFT_WIDTH - 3 * margin) // 2
@@ -209,21 +209,24 @@ class AppManager:
         )
         self.hud.widgets["ROUTE_RECORDER"].close()
 
+        self._optional_panel = None
+        self._panel_selectors = [("RIDE", "ROUTE_RECORDER", "Ride")]
+        if settings.HR_ENABLED:
+            try:
+                from widgets.heart_rate import HeartRateWidget
+            except ImportError as exc:
+                print("HR extension unavailable:", exc)
+            else:
+                self._optional_panel = HeartRateWidget(
+                    "HEART_RATE", margin, navigation_y, navigation_width,
+                    navigation_height, self._request_render,
+                )
+                self.hud.add_widget(self._optional_panel)
+                self._panel_selectors.append(("HR_TOGGLE", self._optional_panel.name, "HR"))
+
         control_width = pad_width
         ride_x = 2 * margin + pad_width
-        if settings.HR_ENABLED:
-            from widgets.heart_rate import HeartRateWidget
-
-            self.hud.add_widget(
-                HeartRateWidget(
-                    "HEART_RATE",
-                    margin,
-                    navigation_y,
-                    navigation_width,
-                    navigation_height,
-                    self._request_render,
-                )
-            )
+        if self._optional_panel is not None:
             control_width = (TFT_WIDTH - 4 * margin) // 3
             ride_x = 3 * margin + 2 * control_width
 
@@ -238,7 +241,7 @@ class AppManager:
                 text="Routes",
             )
         )
-        if settings.HR_ENABLED:
+        if self._optional_panel is not None:
             self.hud.add_widget(
                 Buttom(
                     "HR_TOGGLE",
@@ -246,7 +249,7 @@ class AppManager:
                     controls_y,
                     control_width,
                     56,
-                    on_push=self._toggle_hr_panel,
+                    on_push=self._toggle_optional_panel,
                     text="HR",
                     text_padding=2,
                 )
@@ -260,7 +263,7 @@ class AppManager:
                 56,
                 on_push=self._toggle_ride_panel,
                 text="Ride",
-                text_padding=2 if settings.HR_ENABLED else 4,
+                text_padding=2 if self._optional_panel is not None else 4,
             )
         )
 
@@ -294,16 +297,16 @@ class AppManager:
 
     def _select_panel(self, name):
         widgets = self.hud.widgets
-        for other in ("HEART_RATE", "ROUTE_RECORDER", "NAVIGATION"):
-            panel = widgets.get(other)
-            if other != name and panel is not None and panel.visible:
+        navigation = widgets["NAVIGATION"]
+        if name != navigation.name and navigation.visible:
+            navigation.close()
+        for _, other, _ in self._panel_selectors:
+            panel = widgets[other]
+            if other != name and panel.visible:
                 panel.close()
         if not widgets[name].visible:
             widgets[name].open()
-        for selector, panel, normal in (
-            ("HR_TOGGLE", "HEART_RATE", "HR"),
-            ("RIDE", "ROUTE_RECORDER", "Ride"),
-        ):
+        for selector, panel, normal in self._panel_selectors:
             button = widgets.get(selector)
             if button is not None:
                 label = "Dashboard" if name == panel else normal
@@ -316,12 +319,16 @@ class AppManager:
         if show or self.hud.widgets["ROUTE_RECORDER"].visible:
             self._select_panel("ROUTE_RECORDER" if show else "NAVIGATION")
 
-    def _toggle_hr_panel(self):
-        hr = self.hud.widgets["HEART_RATE"]
-        self._select_panel("NAVIGATION" if hr.visible else "HEART_RATE")
+    def _toggle_optional_panel(self):
+        panel = self._optional_panel
+        self._select_panel("NAVIGATION" if panel.visible else panel.name)
 
     def _toggle_ride_panel(self):
         self._show_ride_panel(not self.hud.widgets["ROUTE_RECORDER"].visible)
+
+    def _press_feedback(self, target, point, pressed):
+        if self.hud.set_button_pressed(target, point, pressed):
+            self._request_render()
 
     def _tap(self, point):
         if settings.UI_PROFILE:
@@ -389,14 +396,19 @@ class AppManager:
                 self.hud.modal = None
             if widgets["ROUTE_RECORDER"].visible:
                 self._show_ride_panel(False)
-        for name in ("ROUTES", "RIDE", "HR_TOGGLE"):
-            button = widgets.get(name)
-            if button is None:
-                continue
-            enabled = not moving
-            if button.enabled != enabled:
-                button.enabled = enabled
-                button.dirty = True
+        panel = getattr(self, "_optional_panel", None)
+        if panel is not None:
+            panel.set_controls_enabled(not moving)
+        selectors = getattr(self, "_panel_selectors", (("RIDE", None, None),))
+        self._set_selector_enabled(widgets["ROUTES"], not moving)
+        for name, _, _ in selectors:
+            self._set_selector_enabled(widgets[name], not moving)
+
+    @staticmethod
+    def _set_selector_enabled(button, enabled):
+        if button.enabled != enabled:
+            button.enabled = enabled
+            button.dirty = True
 
     def _clear_live_position(self, status):
         self._last_vel = None
@@ -521,7 +533,7 @@ class AppManager:
     async def _status_loop(self):
         timer_widget = self.hud.widgets["TIMER"]
         alarms = self.hud.widgets["ALARMS"]
-        hr = self.hud.widgets.get("HEART_RATE")
+        panel = self._optional_panel
         while True:
             timer_widget.update(self.timer.elapsed_hms())
             for alarm in self.alarms_manager.update():
@@ -529,8 +541,8 @@ class AppManager:
             alarms.update(None)
             if timer_widget.dirty or alarms.dirty:
                 self._request_render()
-            if hr is not None and hr.visible:
-                hr.tick(time.ticks_ms())
+            if panel is not None and panel.visible:
+                panel.tick(time.ticks_ms())
             await asyncio.sleep_ms(200)
 
     # -----------------------------

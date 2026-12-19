@@ -42,6 +42,26 @@ class TouchTests(unittest.TestCase):
         )
         self.assertEqual(self.taps, [])
 
+    def test_press_feedback_is_immediate_and_clears_before_action(self):
+        events_seen = []
+        self.touch.on_press = lambda target, point, pressed: events_seen.append((target, point, pressed))
+        self.touch.on_tap = lambda point: events_seen.append(("tap", point))
+        p = (30, 40)
+        q = (70, 40)
+        self.samples(p)
+        self.assertEqual(events_seen, [(self.left, p, True)])
+        self.samples(p, None)
+        self.assertEqual(events_seen, [(self.left, p, True)])
+        self.samples(None)
+        self.assertEqual(events_seen, [(self.left, p, True), (self.left, p, False), ("tap", p)])
+        for invalid in (q, False):
+            events_seen.clear()
+            self.samples(p, p, invalid, p, None, None)
+            self.assertEqual(events_seen, [(self.left, p, True), (self.left, p, False)])
+        events_seen.clear()
+        self.samples(p, None, None)
+        self.assertEqual(events_seen, [(self.left, p, True), (self.left, p, False)])
+
     def test_replaced_target_cannot_receive_an_old_press(self):
         p = (30, 40)
         self.samples(p, p, None)

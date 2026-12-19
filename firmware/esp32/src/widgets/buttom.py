@@ -1,5 +1,5 @@
 from events import EventType
-from theme import REFERENCE_SWATCHES, button_palette, selected_mode
+from theme import REFERENCE_SWATCHES, button_palette, palette_for, selected_mode
 
 from .text import TextWidget
 from .widget import Widget
@@ -23,10 +23,12 @@ class Buttom(Widget):
         super().__init__(name, x, y, w, h)
         self.on_push = on_push
         self.enabled = True
+        self.pressed = False
         self.corner_radius = corner_radius
         mode = selected_mode()
         fill, self.foreground, self.disabled_color, self.disabled_foreground = button_palette(mode)
         self.color = fill if color is None else color
+        self.pressed_color = palette_for(mode)["button_pressed_fill"]
         self.show_reference = mode == "debug"
 
         self.text = (
@@ -74,7 +76,12 @@ class Buttom(Widget):
             display.fill_rect(x + inset, y + h - 1 - row, w - 2 * inset, 1, color)
 
     def render(self, display):
-        color = self.color if self.enabled else self.disabled_color
+        if not self.enabled:
+            color = self.disabled_color
+        elif self.pressed:
+            color = self.pressed_color
+        else:
+            color = self.color
         radius = max(0, min(self.corner_radius, (self.w - 1) // 2, (self.h - 1) // 2))
         if self.text:
             # TextWidget paints a background, so keep its full box inside

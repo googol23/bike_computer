@@ -32,7 +32,8 @@ HR_STALE_MS = 10000
 HR_SCAN_MS = 3000
 HR_RETRY_MS = 15000
 HR_RETRY_MAX_MS = 60000
-HR_ZONES = None  # Five contiguous inclusive Garmin cycling ranges, Z1–Z5.
+# Garmin cycling zones: max HR 192; lower percent cutoffs rounded up.
+HR_ZONES = ((96, 115), (116, 134), (135, 153), (154, 172), (173, 192))
 HR_DEVICE_NAME = (
-    "INSTINCT 2X TACTICAL"  # Exact advertised name; None selects by service.
+    "Instinct 2X Tactical"  # Exact advertised name; None selects by service.
 )
