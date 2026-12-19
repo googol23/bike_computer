@@ -99,7 +99,9 @@ class AppManager:
         alarm_panel_height = pad_height // 2
         alarm_panel_y = TFT_HEIGHT - margin - alarm_panel_height
         controls_y = alarm_panel_y - 61
-        self.touch_handler = TouchHandler(self.hud.touch_target, self._tap, self._press_feedback)
+        self.touch_handler = TouchHandler(
+            self.hud.touch_target, self._tap, self._press_feedback
+        )
 
         # TIMER
         pad_width = (TFT_WIDTH - 3 * margin) // 2
@@ -218,11 +220,17 @@ class AppManager:
                 print("HR extension unavailable:", exc)
             else:
                 self._optional_panel = HeartRateWidget(
-                    "HEART_RATE", margin, navigation_y, navigation_width,
-                    navigation_height, self._request_render,
+                    "HEART_RATE",
+                    margin,
+                    navigation_y,
+                    navigation_width,
+                    navigation_height,
+                    self._request_render,
                 )
                 self.hud.add_widget(self._optional_panel)
-                self._panel_selectors.append(("HR_TOGGLE", self._optional_panel.name, "HR"))
+                self._panel_selectors.append(
+                    ("HR_TOGGLE", self._optional_panel.name, "HR")
+                )
 
         control_width = pad_width
         ride_x = 2 * margin + pad_width
@@ -267,13 +275,29 @@ class AppManager:
             )
         )
 
-        # ALARM STATUS PANEL
+        # Diagnostics share the footer without covering reminder messages.
+        alarm_width = TFT_WIDTH - 2 * margin
+        if settings.HTU21_OSD:
+            osd_width = 132
+            alarm_width -= osd_width + margin
+            osd = TextWidget(
+                "HTU21_OSD",
+                TFT_WIDTH - margin - osd_width,
+                alarm_panel_y,
+                osd_width,
+                alarm_panel_height,
+                "HTU21 --",
+                8,
+                align="right",
+            )
+            osd.vcenter = True
+            self.hud.add_widget(osd)
         self.hud.add_widget(
             AlarmWidget(
                 "ALARMS",
                 margin,
                 alarm_panel_y,
-                TFT_WIDTH - 2 * margin,
+                alarm_width,
                 alarm_panel_height,
                 self.alarms_manager,
             )
@@ -518,17 +542,33 @@ class AppManager:
             )
 
     async def _sensor_reading(self):
+        sensor = self.sensors[0]
+        osd = self.hud.widgets.get("HTU21_OSD")
+        serial = settings.HTU21_SERIAL
+        delay = settings.HTU21_PERIOD_MS
+        if type(delay) is not int or not 1000 <= delay <= 3600000:
+            delay = 5000
+        failed = False
         while True:
             try:
-                t, h = self.sensors[0].read()
-                msg = f'DATA: "temperature": {t},humidity: {h}\n'
-                print(msg)
-
-            except Exception as e:
-                pass
-                # print(f"Error reading sensor: {e}\n")
-
-            await asyncio.sleep(0.01)
+                temperature, humidity = await sensor.read_async()
+            except OSError as exc:
+                if serial and not failed:
+                    print("HTU21 unavailable:", exc)
+                failed = True
+                text = "HTU21 --"
+            else:
+                failed = False
+                if serial:
+                    print(
+                        "HTU21 temp_c=%.2f humidity_rh=%.2f" % (temperature, humidity)
+                    )
+                if osd is not None:
+                    text = "%.1fC %.1f%%RH" % (temperature, humidity)
+            if osd is not None and osd.text != text:
+                osd.set_text(text)
+                self._request_render()
+            await asyncio.sleep_ms(delay)
 
     async def _status_loop(self):
         timer_widget = self.hud.widgets["TIMER"]
@@ -564,6 +604,8 @@ class AppManager:
         asyncio.create_task(self._ui_loop())
         asyncio.create_task(self._touch_loop())
         asyncio.create_task(self._status_loop())
+        if (settings.HTU21_SERIAL or settings.HTU21_OSD) and self.sensors:
+            asyncio.create_task(self._sensor_reading())
 
         if source == "gnss":
             asyncio.create_task(self._gnss_loop())

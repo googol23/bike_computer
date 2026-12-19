@@ -4,7 +4,6 @@ import time
 import bq25185
 import config
 import gnss
-import htu21
 import settings
 from theme import COLORS
 from app import TFT_HEIGHT, TFT_WIDTH, AppManager
@@ -30,8 +29,15 @@ async def main():
 
     # led.set_state(LEDState.INIT)
 
-    sensor = htu21.HTU21(scl_pin=config.TEMP_SENSOR_SCL, sda_pin=config.TEMP_SENSOR_SDA)
-    # sensor.reset()
+    sensors = []
+    if settings.HTU21_SERIAL or settings.HTU21_OSD:
+        from htu21 import HTU21
+
+        try:
+            sensors.append(HTU21(scl_pin=config.TEMP_SENSOR_SCL, sda_pin=config.TEMP_SENSOR_SDA))
+        except OSError as exc:
+            if settings.HTU21_SERIAL:
+                print("HTU21 unavailable:", exc)
 
     Pin(config.DISPLAY_PIN_CS, Pin.OUT, value=1)
     Pin(config.TOUCH_PIN_CS, Pin.OUT, value=1)
@@ -73,7 +79,7 @@ async def main():
         display=display,
         charger=charger,
         gnss_module=gnss_module,
-        sensors=[sensor],
+        sensors=sensors,
         touch_gui=touch,
     )
 

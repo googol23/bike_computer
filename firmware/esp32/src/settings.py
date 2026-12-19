@@ -17,6 +17,11 @@ FOOD_INTERVAL_S = 45 * 60
 UI_PROFILE = False
 UI_THEME = "dark"  # "debug" (RGBW references), "dark", or "light".
 
+# HTU21 hardware diagnostics; no ride data or GPS dependency.
+HTU21_SERIAL = True
+HTU21_OSD = True
+HTU21_PERIOD_MS = 5000
+
 # Event queue expiration times
 TOUCH_EVENT_MAX_AGE_MS = 500
 BUTTON_EVENT_MAX_AGE_MS = 1000

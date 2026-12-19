@@ -67,6 +67,7 @@ class AppDataTests(unittest.TestCase):
     def setUp(self):
         self.app = object.__new__(AppManager)
         self.app.timer = FakeTimer()
+        self.app.sensors = []
         self.app.recorder = FakeRecorder()
         self.app._last_lat = None
         self.app._last_lon = None
@@ -224,6 +225,66 @@ class AppDataTests(unittest.TestCase):
         self.app.on_gpx(49.2, 8.2, 25, 2)
         self.assertEqual(self.app._total_distance, 0)
         self.assertEqual(self.app._n_points, 2)
+
+    def test_htu21_async_uses_no_hold_commands_and_waits(self):
+        import importlib.util
+
+        path = Path(app_module.__file__).with_name("htu21.py")
+        spec = importlib.util.spec_from_file_location("htu21_probe", path)
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {"machine": SimpleNamespace(I2C=None, Pin=None)}):
+            spec.loader.exec_module(module)
+        sensor = object.__new__(module.HTU21)
+        sensor.temp_offset = sensor.hum_offset = 0
+        events_seen = []
+        sensor.i2c = SimpleNamespace(
+            writeto=lambda address, data: events_seen.append((address, data)),
+            readfrom=lambda address, size: events_seen.append((address, size)) or bytes((128, 3, 0)),
+        )
+
+        async def sleep(ms):
+            events_seen.append(ms)
+
+        with patch.object(asyncio, "sleep_ms", sleep, create=True):
+            temperature, humidity = asyncio.run(sensor.read_async())
+        self.assertAlmostEqual(temperature, 41.01)
+        self.assertAlmostEqual(humidity, 56.5)
+        self.assertEqual(events_seen, [(0x40, bytes((0xF3,))), 60, (0x40, 3),
+                                       (0x40, bytes((0xF5,))), 20, (0x40, 3)])
+
+    def test_hardware_telemetry_streams_and_clears_failed_overlay(self):
+        async def sample():
+            with (
+                patch.object(app_module.settings, "HTU21_OSD", True),
+                patch.object(app_module.settings, "HTU21_SERIAL", True),
+                patch.object(app_module.settings, "HTU21_PERIOD_MS", 5000),
+            ):
+                sensor = SimpleNamespace(read_async=AsyncMock(side_effect=[
+                    (23.72, 45.45), OSError(19), OSError(19), (23.71, 45.46),
+                ]))
+                app = AppManager(None, None, None, [sensor])
+                osd, alarms = (app.hud.widgets[name] for name in ("HTU21_OSD", "ALARMS"))
+                self.assertLessEqual(alarms.x + alarms.w, osd.x)
+                frames = []
+
+                async def sleep(ms):
+                    self.assertEqual(ms, 5000)
+                    frames.append(osd.text)
+                    if len(frames) == 4:
+                        raise asyncio.CancelledError
+
+                with patch.object(app_module.asyncio, "sleep_ms", sleep, create=True), patch("builtins.print") as output:
+                    with self.assertRaises(asyncio.CancelledError):
+                        await app._sensor_reading()
+                self.assertEqual(frames[1:3], ["HTU21 --", "HTU21 --"])
+                self.assertEqual(frames[0], "23.7C 45.5%RH")
+                self.assertEqual(frames[3], "23.7C 45.5%RH")
+                self.assertEqual([call.args[0] for call in output.call_args_list], [
+                    "HTU21 temp_c=23.72 humidity_rh=45.45", "HTU21 unavailable:",
+                    "HTU21 temp_c=23.71 humidity_rh=45.46",
+                ])
+
+        asyncio.run(sample())
 
     def test_source_selection_defaults_to_none_and_rejects_unknown(self):
         async def check(source):
