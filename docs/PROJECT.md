@@ -1,18 +1,18 @@
 # Project guide — Bike Computer
 
-Technical handoff for the current working tree. For a quick introduction and deployment steps, see [README.md](README.md). This document describes the code as wired today, not a completed product roadmap.
+Technical handoff for the current working tree. For a quick introduction and deployment steps, see [README.md](../README.md). This document describes the code as wired today, not a completed product roadmap.
 
 ## Runtime at a glance
 
-- **Platform:** MicroPython on ESP32-S3 N16R8 with PSRAM; the startup path uses a 320 × 480 ST7796 RGB565 framebuffer (`esp32/st7796_psram.py`, approximately 300 KiB), shared SPI, and an XPT2046 touch controller.
-- **Entry point:** `esp32/main.py` creates the GNSS UART, BQ25185 status reader, HTU21 I²C sensor, SPI bus, display, touch controller, and `AppManager`, then calls `asyncio.run(main())`. `dev_controler/htu21/htu21.py` is uploaded to the device root as `htu21.py`.
+- **Platform:** MicroPython on ESP32-S3 N16R8 with PSRAM; the startup path uses a 320 × 480 ST7796 RGB565 framebuffer (`firmware/esp32/src/st7796_psram.py`, approximately 300 KiB), shared SPI, and an XPT2046 touch controller.
+- **Entry point:** `firmware/esp32/src/main.py` creates the GNSS UART, BQ25185 status reader, HTU21 I²C sensor, SPI bus, display, touch controller, and `AppManager`, then calls `asyncio.run(main())`. `firmware/esp32/src/htu21.py` is uploaded to the device root as `htu21.py`.
 - **Scheduled in `AppManager.run()`:** debounced touch polling, an event-driven HUD render/flush task, and a timer/reminder status task. The elapsed timer starts there. The framebuffer remains in PSRAM, and the driver transfers only dirty bands; contiguous full-width bands still transfer together.
-- **Position source:** `esp32/settings.py` defaults `POSITION_SOURCE` to `"none"`. `"gnss"` schedules `_gnss_loop()`; `"gpx_sim"` schedules a finite sample-route simulator that yields to the UI and does not feed the recorder. `_sensor_reading()` remains unscheduled. The BLE server is implemented in `ble_gps_server.py` but is not instantiated or run by `main.py`. The SD card is deselected on the SPI bus but not mounted. LED status code is imported but not started. The charger is initialized, but the charging event logic is commented out.
+- **Position source:** `firmware/esp32/src/settings.py` defaults `POSITION_SOURCE` to `"none"`. `"gnss"` schedules `_gnss_loop()`; `"gpx_sim"` schedules a finite sample-route simulator that yields to the UI and does not feed the recorder. `_sensor_reading()` remains unscheduled. The BLE server is implemented in `ble_gps_server.py` but is not instantiated or run by `main.py`. The SD card is deselected on the SPI bus but not mounted. LED status code is imported but not started. The charger is initialized, but the charging event logic is commented out.
 - **Effect:** Touch and the dashboard work without GNSS. Speed stays `--` without a fresh fix. A three-second gap in valid fixes clears live speed and the maneuver, breaks the distance anchor, and reports `GPS fix lost`. Live speed/navigation do not depend on the elapsed timer being paused. Recording only receives real GNSS fixes.
 
 ## Active hardware mapping
 
-The source of truth is `esp32/config.py` (not older pinout notes). SPI bus 1 runs at a configured 40 MHz; the touch controller reconfigures the shared bus as needed.
+The source of truth is `firmware/esp32/src/config.py` (not older pinout notes). SPI bus 1 runs at a configured 40 MHz; the touch controller reconfigures the shared bus as needed.
 
 | Function                                         | GPIO / interface  |
 | ------------------------------------------------ | ----------------- |
@@ -25,7 +25,7 @@ The source of truth is `esp32/config.py` (not older pinout notes). SPI bus 1 run
 | HTU21 I²C SDA / SCL                              | 47 / 48           |
 | Soft-power button (defined, not used by startup) | 20                |
 
-Included binaries: `esp32/ESP32_GENERIC_S3-SPIRAM_OCT-20260406-v1.28.0.bin` and `esp32/ESP32_GENERIC-20260406-v1.28.0.bin` (both named as MicroPython v1.28.0 builds). The S3/PSRAM image matches the active display path; verify compatibility with the physical board before flashing. No firmware-flashing command is included in `upload_run.sh`.
+Included binaries: `firmware/images/ESP32_GENERIC_S3-SPIRAM_OCT-20260406-v1.28.0.bin` and `firmware/images/ESP32_GENERIC-20260406-v1.28.0.bin` (both named as MicroPython v1.28.0 builds). The S3/PSRAM image matches the active display path; verify compatibility with the physical board before flashing. No firmware-flashing command is included in `upload_run.sh`.
 
 ## Code map and data flow
 
@@ -34,8 +34,8 @@ Included binaries: `esp32/ESP32_GENERIC_S3-SPIRAM_OCT-20260406-v1.28.0.bin` and 
 | Startup and app   | `main.py` wires peripherals; `app.py` owns tasks, ride stats, timer, route recorder, alarms, and touch events.                                                                                                                                                                     |
 | Display and input | `st7796_psram.py` is the active framebuffer driver; `st7796.py` is an alternative. `xpt2046.py`, `touch_handler.py`, `events.py`, `settings.py`, `hud.py`, and `widgets/` implement input and rendering.                                                                           |
 | Routes            | `gpx/streamer.py` serves route points; `gpx/route_cache.py` builds/loads binary route and navigation caches; `gpx/navigation.py` selects instructions; `gpx/route_recorder.py` writes rides. `widgets/navigation.py` combines route, elevation, instruction, and route-list views. |
-| Peripherals       | `gnss.py` parses UBX NAV-PVT via UART2; `bq25185.py` reads charger status pins; `dev_controler/htu21/htu21.py` reads temperature/humidity; `led_status_manager.py` and `ble_gps_server.py` are present but not active.                                                             |
-| Host utilities    | `route_gen/gpx_downloader.py` exports GraphHopper JSON as GPX; `route_gen/route_gen.py` fetches ORS/Overpass geometry for an unrelated text/plot output.                                                                                                                           |
+| Peripherals       | `gnss.py` parses UBX NAV-PVT via UART2; `bq25185.py` reads charger status pins; `firmware/esp32/src/htu21.py` reads temperature/humidity; `led_status_manager.py` and `ble_gps_server.py` are present but not active.                                                             |
+| Host utilities    | `tools/routes/gpx_downloader.py` exports GraphHopper JSON as GPX; `tools/routes/route_gen.py` fetches ORS/Overpass geometry for an unrelated text/plot output.                                                                                                                           |
 
 `GNSSModule.poll()` returns only a freshly parsed NAV-PVT fix with `gnssFixOK`. The dictionary carries `lat`, `lon`, `alt` (height above mean sea level), `h_acc`, `v_acc`, `speed` in m/s, `heading`, `sats`, and `fix`. The app accepts 3D fixes with `h_acc < 50 m` and displays km/h. Distance accumulates only with the timer running, and duplicate coordinates do not add distance. Speed is still updated when coordinates are unchanged. The optional simulator is a finite pass over `routes/arheilgen_to_ludwigsturm.gpx` and never feeds the recorder.
 
@@ -43,11 +43,13 @@ The **Routes** picker is modal. The touch handler requires two stable press samp
 
 ## GUI themes
 
-Set `UI_THEME` in `esp32/settings.py` and restart. `dark` uses a black dashboard with white text and blue-gray buttons. `light` uses a white dashboard with dark text and pale blue-gray buttons. `debug` uses the dark palette plus four reference swatches below button labels, left to right: **red, green, blue, white**. Widget colors, selection highlights, map and elevation traces, and navigation arrow colors are defined in `esp32/theme.py`. Palettes use logical RGB565; the ST7796 driver handles SPI byte order. The owner verified the correct RGBW order on the physical panel after the driver fix.
+Set `UI_THEME` in `firmware/esp32/src/settings.py` and restart. `dark` uses a black dashboard with white text and blue-gray buttons. `light` uses a white dashboard with dark text and pale blue-gray buttons. `debug` uses the dark palette plus four reference swatches below button labels, left to right: **red, green, blue, white**. Widget colors, selection highlights, map and elevation traces, and navigation arrow colors are defined in `firmware/esp32/src/theme.py`. Palettes use logical RGB565; the ST7796 driver handles SPI byte order. The owner verified the correct RGBW order on the physical panel after the driver fix.
 
 ## Deployment and development notes
 
-From `esp32/`, run `bash upload_run.sh` with `mpremote`, `picocom` (unless `MONITOR=0`), `python3`, `sha256sum`, and a connected board. Override the default port with `DEVICE`; use `FORCE_UPLOAD=1` for the first upload or an erased filesystem. New runtime files must be added to the upload list. The script runs `python3 -B prepare_routes.py` by default; cache files are generated under ignored `.route-cache-upload/`, without modifying checked-in fixtures. Use `PREPARE_ROUTES=0` to exercise on-device preparation with an uncached GPX. The script uploads files and resets the board; it does not flash MicroPython or install on-device dependencies.
+From the repository root, run `bash tools/deploy/upload_run.sh --dry-run` to list the planned device destinations without touching the board. Run `bash tools/deploy/upload_run.sh --no-monitor` to upload with `python3`, `mpremote`, and a connected board; omit `--no-monitor` to start `picocom`. Use `--device` to override `/dev/ttyACM0`, or `--force` for a fresh filesystem. The first upload after the repository move does not reuse the old script's hash state, so it recopies the application once.
+
+`tools/deploy/manifest.json` maps sources to their existing device paths. It does not install dependencies, reflash MicroPython, delete device files, or upload `ride.gpx` or `ride.gpx.part`. `tools/routes/prepare_routes.py` builds and reuses route caches in `build/route-cache/`. A real deployment fails before device access if host preparation fails. `--no-cache` is an explicit opt-out for tests; it does not remove existing device caches. Upload state lives under `build/deploy/`. The retained files in `experiments/` and `tests/fixtures/` are not deployed.
 
 The BLE module imports `aioble` and `bluetooth` and expects an appropriate MicroPython build/packages **if enabled**. Its service UUID is `19b10000-e8f2-537e-4f6c-d104768a1214`; the writable GPS characteristic is `19b10001-e8f2-537e-4f6c-d104768a1214` with a 20-byte little-endian `<ffffI` payload (latitude, longitude, velocity, direction, counter). No BLE client/server integration is active in startup. `framebuf` and `neopixel` are used by the display and optional LED code respectively.
 
@@ -62,12 +64,12 @@ Desktop route helpers have no shared pinned requirements file. `gpx_downloader.p
 
 ## GUI verification status
 
-Run the host suite from the repository root: `python3 -B -m unittest discover -s esp32/tests -p 'test_*.py'`. It covers touch debounce and modality, cache build/cancel/repair, GNSS freshness, recorder failure/retry, and the display driver's glyph and SPI transfer paths with stubs. See [the device test handoff](DEVICE_TEST_HANDOFF.md) for hardware results. Full-widget palette coverage is host-tested only; the earlier rounded-control deployment and the corrected RGBW reference order were checked on the board.
+Run the host suite from the repository root: `python3 -B -m unittest discover -s tests/host -p 'test_*.py'`. It covers touch debounce and modality, cache build/cancel/repair, GNSS freshness, recorder failure/retry, and the display driver's glyph and SPI transfer paths with stubs. See [the device test handoff](DEVICE_TEST_HANDOFF.md) for hardware results. Full-widget palette coverage is host-tested only; the earlier rounded-control deployment and the corrected RGBW reference order were checked on the board.
 
 ### Connected-device checklist
 
-1. Identify the port with `mpremote connect list`, confirm the ESP32-S3 PSRAM firmware, and back up any `routes/ride.gpx` or `.part` file before testing recording. Upload with `FORCE_UPLOAD=1`; use `MONITOR=0` when collecting logs separately.
-2. Boot with `POSITION_SOURCE = "none"`. Check corner and edge targets, all labels, contrast, the three brightness levels, drag-off cancellation, and modal Back. If touch coordinates are off, sample the XPT2046 raw corners and tune `TOUCH_RAW_BOUNDS` and the orientation flags in `esp32/config.py`. Check gloved and damp-screen handling while stationary.
+1. Identify the port with `mpremote connect list`, confirm the ESP32-S3 PSRAM firmware, and back up any `routes/ride.gpx` or `.part` file before testing recording. Use `--force` only when intentionally replacing all deployable files; use `--no-monitor` when collecting logs separately.
+2. Boot with `POSITION_SOURCE = "none"`. Check corner and edge targets, all labels, contrast, the three brightness levels, drag-off cancellation, and modal Back. If touch coordinates are off, sample the XPT2046 raw corners and tune `TOUCH_RAW_BOUNDS` and the orientation flags in `firmware/esp32/src/config.py`. Check gloved and damp-screen handling while stationary.
 3. Open and cancel preparation for an uncached route. Verify a cached route, a track-only route, and a bad GPX; the previous route should survive failures. With `gpx_sim`, verify maneuver changes, end of simulation, and disabled recording.
 4. With `gnss`, verify waiting, 0 km/h with a valid fix, real motion, fix loss/recovery, and recorder start/pause/stop/save. Download the saved GPX and inspect its points. Test a failed save without risking an existing ride.
 5. Set `UI_PROFILE = True` for LCD-byte counts, SPI flush time, and **debounced** tap-to-LCD time. For physical release-to-feedback, use a video/touch trace and check the initial p95 target of 150 ms. Compare screen current at the same brightness before/after, and free heap before/after repeated route changes. Disable profiling afterwards.
@@ -76,4 +78,4 @@ Physical button/charging events, sensor display, BLE, SD mounting, and LED statu
 
 ## License
 
-[PolyForm Noncommercial License 1.0.0](LICENSE).
+[PolyForm Noncommercial License 1.0.0](../LICENSE).

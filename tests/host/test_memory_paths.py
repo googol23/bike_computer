@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ESP32 = Path(__file__).resolve().parents[1]
+ESP32 = (Path(__file__).resolve().parents[2] / "firmware/esp32/src")
 sys.path.insert(0, str(ESP32))
 
 # Avoid widgets/__init__ and its hardware imports when loading the widgets.
@@ -211,7 +211,7 @@ class MemoryPathTests(unittest.TestCase):
                 self.assertGreaterEqual(len(widget.preview_points), 5)
 
     def test_all_repo_gpx_previews_match_old_shape(self):
-        paths = sorted((ESP32 / "routes").glob("*.gpx"))
+        paths = sorted((ESP32.parents[2] / "routes/samples").glob("*.gpx"))
         self.assertGreaterEqual(len(paths), 1)
         for path in paths:
             with self.subTest(route=path.name):

@@ -1,9 +1,10 @@
 from PIL import Image
 import numpy as np
 import os
+from pathlib import Path
 
-INPUT_DIR = "images"
-OUTPUT_DIR = "rgb565"
+INPUT_DIR = Path(__file__).resolve().parent / "images"
+OUTPUT_DIR = Path(__file__).resolve().parents[2] / "build/graphics/rgb565"
 
 WIDTH = 320
 HEIGHT = 480

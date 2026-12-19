@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str((Path(__file__).resolve().parents[2] / "firmware/esp32/src")))
 
 from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m

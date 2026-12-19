@@ -5,7 +5,8 @@ Device: ESP32-S3 with MicroPython 1.28.0 (Octal PSRAM). The board is on `POSITIO
 ## GUI deployment status
 
 - Rounded dashboard, picker, and recorder controls were deployed. The owner verified that debug swatches read **red, green, blue, white** and the button fill appears pale blue after the ST7796 RGB565 byte-order fix. The board was then returned to `dark` mode.
-- The full-widget palette expansion is tested on the host (52 tests passed), but not yet deployed. When deploying it, check dark and light text contrast, selected route rows, and navigation graphics on the display.
+- The full-widget palette expansion was deployed in `dark` mode with the restructured repository’s manifest. All 82 planned device files matched the host by SHA-256. A second deployment uploaded zero files and reset cleanly. The dashboard initialized, an existing 1,436-point route cache was read, and the saved ride matched its backup. Dark/light contrast, selected rows, and navigation graphics still need visual checks.
+- **Slow-rendering fix:** On-board profiling showed that RGB565 flush, not widget drawing, caused the pause. With the native aligned byte swap deployed, the Routes picker flush dropped from 1,044 ms to 101 ms for the same 145,984 bytes, and full-screen flush dropped from about 2,075 ms to 113–114 ms. The RGBW wire bytes and odd-pixel boundaries were checked on the board. These are serial-driven measurements, not physical tap latency. The owner confirmed that the visible slowdown was resolved and the GUI worked normally after deployment.
 - Garmin HR is parked on the separate `feature/garmin-wrist-hr` branch and is not active on the board.
 
 ## Power-supply retest

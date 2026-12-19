@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-ESP32 = Path(__file__).resolve().parents[1]
+ESP32 = (Path(__file__).resolve().parents[2] / "firmware/esp32/src")
 sys.path.insert(0, str(ESP32))
 
 # Import only the widgets under test, not widgets/__init__ (which imports hardware).
@@ -106,7 +106,7 @@ class NavigationDisplayTests(unittest.TestCase):
     def setUpClass(cls):
         cls.cwd = os.getcwd()
         os.chdir(
-            ESP32
+            ESP32.parent / "assets"
         )  # The firmware resolves nav_icons relative to its working directory.
 
     @classmethod

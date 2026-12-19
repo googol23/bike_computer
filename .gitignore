@@ -218,7 +218,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 route_gen/keys.py
-esp32/*.md
+/tools/routes/keys.py
 
 # Local credentials and device upload state
 /token
@@ -230,3 +230,7 @@ esp32/*.md
 
 # Generated host dashboard previews
 /esp32/render_debug/*.png
+
+# Local recordings are never deployment inputs
+/routes/samples/ride.gpx
+/routes/samples/ride.gpx.part

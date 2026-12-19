@@ -1,9 +1,10 @@
 from PIL import Image, ImageDraw
 import numpy as np
 import os
+from pathlib import Path
 
 SIZE = 128
-OUT_DIR = "nav_icons"
+OUT_DIR = Path(__file__).resolve().parents[2] / "build/graphics/nav_icons"
 
 WHITE = (255, 255, 255)
 GRAY = (90, 90, 90)

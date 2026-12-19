@@ -1,11 +1,12 @@
 from PIL import Image
 import os
+from pathlib import Path
 
 # --------------------
 # CONFIG
 # --------------------
-INPUT_FOLDER = "images"
-OUTPUT_FOLDER = "images_resized"
+INPUT_FOLDER = Path(__file__).resolve().parent / "images"
+OUTPUT_FOLDER = Path(__file__).resolve().parents[2] / "build/graphics/images_resized"
 
 DISPLAY_W = 320
 DISPLAY_H = 480

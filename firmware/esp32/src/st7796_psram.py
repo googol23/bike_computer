@@ -47,22 +47,33 @@ except AttributeError:
 
 
 try:
-    from micropython import viper
+    import micropython
 except ImportError:  # CPython host tests
-    def viper(func):
-        return func
-
-    def ptr8(buffer):
-        return buffer
-
-
-@viper
-def _swap_rgb565(buffer, start: int, end: int):
-    pixels = ptr8(buffer)
-    for i in range(start, end, 2):
-        low = pixels[i]
-        pixels[i] = pixels[i + 1]
-        pixels[i + 1] = low
+    def _swap_rgb565(buffer, start, end):
+        for i in range(start, end, 2):
+            buffer[i], buffer[i + 1] = buffer[i + 1], buffer[i]
+else:
+    @micropython.viper
+    def _swap_rgb565(buffer, start: int, end: int):
+        # Dirty rows can begin or end on an odd pixel. Handle the edge
+        # halfwords separately so every two-pixel access is 32-bit aligned.
+        pixels = ptr16(buffer)
+        words = ptr32(buffer)
+        if start & 2:
+            value = uint(pixels[start >> 1])
+            pixels[start >> 1] = ((value & 255) << 8) | (value >> 8)
+            start += 2
+        i = start >> 2
+        stop = end >> 2
+        mask = uint(0x00FF00FF)
+        while i < stop:
+            value = uint(words[i])
+            words[i] = ((value & mask) << 8) | ((value >> 8) & mask)
+            i += 1
+        if (i << 2) < end:
+            i = (end >> 1) - 1
+            value = uint(pixels[i])
+            pixels[i] = ((value & 255) << 8) | (value >> 8)
 
 
 class ST7796DisplayPSRAM:
