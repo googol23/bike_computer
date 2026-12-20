@@ -7,7 +7,7 @@ Technical handoff for the current working tree. For a quick introduction and dep
 - **Platform:** MicroPython on ESP32-S3 N16R8 with PSRAM; the startup path uses a 320 × 480 ST7796 RGB565 framebuffer (`firmware/esp32/src/st7796_psram.py`, approximately 300 KiB), shared SPI, and an XPT2046 touch controller.
 - **Entry point:** `firmware/esp32/src/main.py` creates the GNSS UART, BQ25185 status reader, HTU21 I²C sensor, SPI bus, display, touch controller, and `AppManager`, then calls `asyncio.run(main())`. `firmware/esp32/src/htu21.py` is uploaded to the device root as `htu21.py`.
 - **Scheduled in `AppManager.run()`:** debounced touch polling, an event-driven HUD render/flush task, and a timer/reminder status task. The elapsed timer starts there. The framebuffer remains in PSRAM, and the driver transfers only dirty bands; contiguous full-width bands still transfer together.
-- **Position source:** `firmware/esp32/src/settings.py` defaults `POSITION_SOURCE` to `"none"`. `"gnss"` schedules `_gnss_loop()`; `"gpx_sim"` schedules a finite sample-route simulator that yields to the UI and does not feed the recorder. The optional HTU21 hardware diagnostics task is independent of the position source. The BLE server is implemented in `ble_gps_server.py` but is not instantiated or run by `main.py`. The SD card is deselected on the SPI bus but not mounted. LED status code is imported but not started. The charger is initialized, but the charging event logic is commented out.
+- **Position source:** `firmware/esp32/src/settings.py` defaults `POSITION_SOURCE` to `"none"`. `"gnss"` schedules `_gnss_loop()`; `"gpx_sim"` schedules a finite sample-route simulator that yields to the UI and does not feed the recorder. The optional HTU21 hardware diagnostics task is independent of the position source. The BLE server is implemented in `ble_gps_server.py` but is not instantiated or run by `main.py`. The SD card is deselected on the SPI bus but not mounted. LED status code is imported but not started. The BQ25185 task polls every 50 ms and logs confirmed changes over serial with uptime and raw STAT1/STAT2. Six matching samples confirm a state. Four transitions in 40 polls signal `unstable` until 40 quiet intervals pass. `idle_or_full` (1,1) cannot distinguish absent input from charge completion; (0,0) remains `unknown`.
 - **Effect:** Touch and the dashboard work without GNSS. Speed stays `--` without a fresh fix. A three-second gap in valid fixes clears live speed and the maneuver, breaks the distance anchor, and reports `GPS fix lost`. Live speed/navigation do not depend on the elapsed timer being paused. Recording only receives real GNSS fixes.
 
 ## Active hardware mapping
@@ -78,7 +78,16 @@ Run the host suite from the repository root: `python3 -B -m unittest discover -s
 4. With `gnss`, verify waiting, 0 km/h with a valid fix, real motion, fix loss/recovery, and recorder start/pause/stop/save. Download the saved GPX and inspect its points. Test a failed save without risking an existing ride.
 5. Set `UI_PROFILE = True` for LCD-byte counts, SPI flush time, and **debounced** tap-to-LCD time. For physical release-to-feedback, use a video/touch trace and check the initial p95 target of 150 ms. Compare screen current at the same brightness before/after, and free heap before/after repeated route changes. Disable profiling afterwards.
 
-Physical button/charging events, sensor display, the BLE GPS server, SD mounting, and LED status remain deferred.
+Physical button events, charging UI, sensor display, the BLE GPS server, SD mounting, and LED status remain deferred.
+
+### BQ25185 hardware acceptance pending
+
+**Host tests passed; the new monitor has not been deployed.** A temporary GPIO probe saw STAT1/STAT2 (GPIO 4/5) at (1,1) for 150 unplugged samples and (1,0) for 201 consecutive powered samples after initial fluctuations. On disconnect the LED went out and the screen stayed on, but the probe was no longer running. The LED also flickered when the battery cable moved. The cause of the GPIO fluctuations is unconfirmed.
+
+1. Repair and verify the intermittent battery connection before powered testing. Do not reproduce the fault by moving a live cable; use `tests/host/test_charger.py` for instability and recovery tests.
+2. Deploy the firmware and passively monitor serial output without interrupting the dashboard. With ESP32 USB attached and charger input disconnected, expect one `idle_or_full` report (1,1).
+3. With a battery that needs charging, connect charger input and check for `charging` (1,0). Disconnect input and verify return to `idle_or_full` (1,1). Record timestamps, raw pins and LED behavior. Check for no duplicate reports while stable and responsive touch/display throughout.
+4. Charge completion and fault indications remain unverified on hardware. Do not infer a full battery from (1,1) alone.
 
 ### HR acceptance pending
 

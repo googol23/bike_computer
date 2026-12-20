@@ -66,6 +66,7 @@ class FakeRecorder:
 class AppDataTests(unittest.TestCase):
     def setUp(self):
         self.app = object.__new__(AppManager)
+        self.app.charger = None
         self.app.timer = FakeTimer()
         self.app.sensors = []
         self.app.recorder = FakeRecorder()
@@ -313,6 +314,8 @@ class AppDataTests(unittest.TestCase):
             return tasks
 
         self.assertEqual(len(asyncio.run(check("none"))), 3)
+        self.app.charger = object()
+        self.assertIn("_charger_loop", asyncio.run(check("none")))
         self.assertIn("_gnss_loop", asyncio.run(check("gnss")))
         self.assertIn("gnss_sim_loop", asyncio.run(check("gpx_sim")))
         self.assertEqual(asyncio.run(check("invalid")), [])

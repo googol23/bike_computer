@@ -595,6 +595,17 @@ class AppManager:
                 else settings.TOUCH_IDLE_POLL_MS
             )
 
+    async def _charger_loop(self):
+        while True:
+            change = self.charger.poll()
+            if change is not None:
+                state, stat1, stat2 = change
+                print(
+                    "BQ25185 ms=%d state=%s STAT1=%d STAT2=%d"
+                    % (time.ticks_ms(), state, stat1, stat2)
+                )
+            await asyncio.sleep_ms(self.charger.POLL_MS)
+
     async def _sensor_reading(self):
         sensor = self.sensors[0]
         osd = self.hud.widgets.get("HTU21_OSD")
@@ -658,6 +669,8 @@ class AppManager:
         asyncio.create_task(self._ui_loop())
         asyncio.create_task(self._touch_loop())
         asyncio.create_task(self._status_loop())
+        if self.charger is not None:
+            asyncio.create_task(self._charger_loop())
         if (settings.HTU21_SERIAL or settings.HTU21_OSD) and self.sensors:
             asyncio.create_task(self._sensor_reading())
 
