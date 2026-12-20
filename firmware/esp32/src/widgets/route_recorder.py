@@ -2,7 +2,6 @@ import os
 
 from events import EventType
 from gpx.route_recorder import RouteRecorder
-
 from theme import COLORS
 
 from .buttom import Buttom
@@ -22,6 +21,7 @@ class RouteRecorderWidget(Widget):
         can_record=True,
         on_brightness=None,
         brightness=65,
+        on_sleep=None,
     ):
         super().__init__(name, x, y, w, h)
 
@@ -104,12 +104,24 @@ class RouteRecorderWidget(Widget):
                 "Brightness",
                 x + 5,
                 y + 90,
-                w - 10,
+                w - 115 if on_sleep else w - 10,
                 56,
                 on_push=self._change_brightness,
                 text=f"Brightness {brightness}%",
             )
             self.widgets.append(self.brightness_button)
+        if on_sleep:
+            self.widgets.append(
+                Buttom(
+                    "Sleep",
+                    x + w - 105,
+                    y + 90,
+                    100,
+                    56,
+                    on_push=on_sleep,
+                    text="Sleep",
+                )
+            )
         self._sync_controls()
 
     def _change_brightness(self):

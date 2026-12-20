@@ -1,47 +1,24 @@
-import asyncio
 import time
 
-import bq25185
+boot_start = time.ticks_ms()
+
 import config
-import gnss
 import settings
-from theme import COLORS
-from app import TFT_HEIGHT, TFT_WIDTH, AppManager
-from led_status_manager import LEDState, LEDStatusManager
-
-# from dummy_display import SimulatedDisplay
-from machine import I2C, SPI, Pin
-
-# from st7796 import ST7796DisplayPSRAM
+from machine import SPI, Pin
+from power_manager import SLEEP_PINS, boot_brightness
 from st7796_psram import ST7796DisplayPSRAM
-from xpt2046 import XPT2046
+from theme import COLORS
+from config import TFT_HEIGHT, TFT_WIDTH
 
 
-async def main():
-
-    # --- GNSS init ---
-    gnss_module = gnss.GNSSModule(config.GNSS_PIN_TX, config.GNSS_PIN_RX)
-
-    # --- Charger init ---
-    charger = bq25185.BQ25185(
-        stat_1_pin=config.CHARGE_PIN_STAT1, stat_2_pin=config.CHARGE_PIN_STAT2
-    )
-
-    # led.set_state(LEDState.INIT)
-
-    sensors = []
-    if settings.HTU21_SERIAL or settings.HTU21_OSD:
-        from htu21 import HTU21
-
+def start_display():
+    for number, value in SLEEP_PINS:
         try:
-            sensors.append(HTU21(scl_pin=config.TEMP_SENSOR_SCL, sda_pin=config.TEMP_SENSOR_SDA))
-        except OSError as exc:
-            if settings.HTU21_SERIAL:
-                print("HTU21 unavailable:", exc)
-
-    Pin(config.DISPLAY_PIN_CS, Pin.OUT, value=1)
-    Pin(config.TOUCH_PIN_CS, Pin.OUT, value=1)
-    Pin(config.SD_PIN_CS, Pin.OUT, value=1)
+            Pin(number, Pin.OUT, value=value, hold=False)
+        except TypeError:
+            # Older builds without GPIO hold must still boot the dashboard.
+            Pin(number, Pin.OUT, value=value)
+    brightness_index = boot_brightness()
 
     # Shared SPI bus for Display, SDCard reader, display touch controls
     shared_spi = SPI(
@@ -54,11 +31,49 @@ async def main():
         miso=Pin(config.SPI_BUS_MISO),
     )
 
-    # --- Display init ---
     display = ST7796DisplayPSRAM(TFT_WIDTH, TFT_HEIGHT, shared_spi)
     display.clear(COLORS["background"])
-    display.set_backlight(settings.BACKLIGHT_PRESETS[settings.BACKLIGHT_START_PRESET])
-    # display = SimulatedDisplay(TFT_WIDTH, TFT_HEIGHT, "render_debug")
+    # Use the built-in font before loading the dashboard and larger fonts.
+    label = "Starting..."
+    width = len(label) * 8
+    display.text((TFT_WIDTH - width) // 2, TFT_HEIGHT // 2 - 4, width, 8,
+                 label, COLORS["text"], bg=COLORS["background"], font_size=8)
+    display.flush()
+    display.set_backlight(settings.BACKLIGHT_PRESETS[brightness_index])
+    print("Boot: display ms", time.ticks_diff(time.ticks_ms(), boot_start))
+    display.clear(COLORS["background"])
+    return shared_spi, display, brightness_index
+
+
+async def main(shared_spi, display, brightness_index):
+    import bq25185
+    from app import AppManager
+    from xpt2046 import XPT2046
+
+    print("Boot: imports ms", time.ticks_diff(time.ticks_ms(), boot_start))
+    # --- GNSS init ---
+    gnss_module = None
+    if settings.POSITION_SOURCE == "gnss":
+        import gnss
+
+        gnss_module = gnss.GNSSModule(config.GNSS_PIN_TX, config.GNSS_PIN_RX)
+
+    # --- Charger init ---
+    charger = bq25185.BQ25185(
+        stat_1_pin=config.CHARGE_PIN_STAT1, stat_2_pin=config.CHARGE_PIN_STAT2
+    )
+
+    sensors = []
+    if settings.HTU21_SERIAL or settings.HTU21_OSD:
+        from htu21 import HTU21
+
+        try:
+            sensors.append(
+                HTU21(scl_pin=config.TEMP_SENSOR_SCL, sda_pin=config.TEMP_SENSOR_SDA)
+            )
+        except OSError as exc:
+            if settings.HTU21_SERIAL:
+                print("HTU21 unavailable:", exc)
 
     # --- Touch screen init ---
     touch = XPT2046(
@@ -72,8 +87,6 @@ async def main():
         invert_y=config.TOUCH_INVERT_Y,
     )
 
-    # led.set_state(LEDState.READY)
-
     # --- App manager ---
     app_man = AppManager(
         display=display,
@@ -81,13 +94,13 @@ async def main():
         gnss_module=gnss_module,
         sensors=sensors,
         touch_gui=touch,
+        brightness_index=brightness_index,
     )
 
-    try:
-        await app_man.run()
-    except Exception as e:
-        # led.set_state(LEDState.ERROR)
-        raise e
+    await app_man.run(boot_start)
 
 
-asyncio.run(main())
+hardware = start_display()
+import asyncio
+
+asyncio.run(main(*hardware))

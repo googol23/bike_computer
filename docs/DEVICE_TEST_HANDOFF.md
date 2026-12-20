@@ -2,7 +2,20 @@
 
 Device: ESP32-S3 with MicroPython 1.28.0 (Octal PSRAM). The board is on `POSITION_SOURCE = "none"` and the GNSS module is not wired.
 
-## GUI deployment status
+## Current checkpoint — 2026-12-20
+
+The power manager, charger monitor and faster startup are deployed. Manual deep sleep recovered via timer (reason 4) and touch on GPIO 14 (reason 2). The owner accepted wake speed and confirmed idle dimming at 60 s, standby at 180 s and tap-to-resume. **Manual deep sleep still wakes after 15 seconds without a tap. Automatic deep sleep is off.** These are test settings, not long-term storage mode. HTU21 on-screen readings remain enabled; serial sensor output and UI metrics default to off.
+
+### Open issues and next checks
+
+1. **Battery connection — repair first.** The charging LED flickered when the battery lead moved. Keep the faulty battery isolated until repaired and verified. A USB-only upload timed out; retry succeeded with charger input powered. This does not establish the timeout cause or a safe power margin. Confirm the board's power paths before combining supplies. After repair, run the [charger transition checks](PROJECT.md#bq25185-hardware-acceptance-pending). Both status pins high cannot prove a full battery.
+2. **Wake reliability — deferred by owner.** Resume with the five-location test, then reach 20 cycles total. Keep the fallback until those checks pass. See [settings, acceptance criteria and overnight test](PROJECT.md#power-management--hardware-acceptance-pending). No battery-current or runtime measurements yet.
+3. **Startup and peripheral regressions.** After a fresh boot, open Routes, select a route, return and reopen. The first request now loads the picker on demand; check latency, preview and navigation. Check HR close/reopen after BLE shutdown. Verify no lost GPX points during screen-only standby once GNSS is wired. Deep sleep resets RAM and is not a recording mode.
+4. **Hardware follow-up.** Identify the GNSS receiver and standby support; disabling UART initialization does not cut receiver power. Before wiring a wake button, verify the board schematic: configured GPIO 20 can conflict with native USB D+. No button wake is installed. See the GNSS, touch and recording checklists below for remaining field tests.
+
+Validation at this checkpoint: 94 host tests passed, firmware Python compilation passed, and deployment dry-run planned 85 files. Earlier deployment counts and diagnostic settings below describe their respective test sessions.
+
+## GUI deployment history
 
 - Rounded dashboard, picker, and recorder controls were deployed. The owner verified that debug swatches read **red, green, blue, white** and the button fill appears pale blue after the ST7796 RGB565 byte-order fix. The board was then returned to `dark` mode.
 - The full-widget palette expansion was deployed in `dark` mode with the restructured repository’s manifest. All 82 planned device files matched the host by SHA-256. A second deployment uploaded zero files and reset cleanly. The dashboard initialized, an existing 1,436-point route cache was read, and the saved ride matched its backup. Dark/light contrast, selected rows, and navigation graphics still need visual checks.

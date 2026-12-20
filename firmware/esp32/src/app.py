@@ -3,11 +3,12 @@ import time
 
 import settings
 import timer
+from config import TFT_HEIGHT, TFT_WIDTH
 from alarms import Alarm, AlarmsManager
 from gpx.route_recorder import RouteRecorder
-from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m
 from hud import Hud
+from power_manager import PowerManager
 from touch_handler import TouchHandler
 from widgets import (
     AlarmWidget,
@@ -18,9 +19,6 @@ from widgets import (
 )
 from widgets.buttom import Buttom
 from widgets.text import TextWidget
-
-TFT_WIDTH = 320
-TFT_HEIGHT = 480
 
 
 def distance_formater(value):
@@ -40,7 +38,17 @@ def distance_formater(value):
 
 
 class AppManager:
-    def __init__(self, display, charger, gnss_module, sensors, touch_gui=None):
+    _boot_start = None
+
+    def __init__(
+        self,
+        display,
+        charger,
+        gnss_module,
+        sensors,
+        touch_gui=None,
+        brightness_index=None,
+    ):
         self.display = display
         self.charger = charger
         self.gnss_module = gnss_module
@@ -51,7 +59,12 @@ class AppManager:
 
         self._ui_ready = asyncio.Event()
         self._tap_ms = None
-        self._brightness_index = settings.BACKLIGHT_START_PRESET
+        self._brightness_index = (
+            settings.BACKLIGHT_START_PRESET
+            if brightness_index is None
+            else brightness_index
+        )
+        self.power = PowerManager(self)
 
         # Alarms/Remainders
         self.alarms_manager = AlarmsManager(
@@ -206,6 +219,7 @@ class AppManager:
                 recorder=self.recorder,
                 can_record=self._position_source == "gnss",
                 on_brightness=self._cycle_brightness,
+                on_sleep=self.power.request_sleep if touch_gui is not None else None,
                 brightness=settings.BACKLIGHT_PRESETS[self._brightness_index],
             )
         )
@@ -317,7 +331,8 @@ class AppManager:
             self._ui_metrics.vcenter = True
 
     def _request_render(self):
-        self._ui_ready.set()
+        if not self.power.off:
+            self._ui_ready.set()
 
     def _cycle_brightness(self):
         presets = settings.BACKLIGHT_PRESETS
@@ -491,6 +506,8 @@ class AppManager:
             await asyncio.sleep_ms(settings.GNSS_POLL_MS)
 
     async def gnss_sim_loop(self):
+        from gpx.streamer import GPXStreamer
+
         self._set_gps_status("Simulation")
         gnss_sim = None
         try:
@@ -533,6 +550,8 @@ class AppManager:
         while True:
             await self._ui_ready.wait()
             self._ui_ready.clear()
+            if self.power.off:
+                continue
             if metrics is not None:
                 draw_start = time.ticks_us()
                 footer_cleared = alarms.dirty
@@ -549,6 +568,9 @@ class AppManager:
                     metrics.dirty = True
                     metrics.render(self.display)
             flush_ms = self.display.flush()
+            if self._boot_start is not None:
+                print("Boot: dashboard ms", time.ticks_diff(time.ticks_ms(), self._boot_start))
+                self._boot_start = None
             if metrics is not None and self.display.last_flush_bytes:
                 now = time.ticks_ms()
                 if window_start is None:
@@ -585,9 +607,15 @@ class AppManager:
             return
 
         while True:
-            point = self.touch_gui.get_point()
-
-            self.touch_handler.update(point)
+            down = self.touch_gui.touched()
+            if await self.power.update(time.ticks_ms(), down):
+                if self.power.off:
+                    if await self.touch_gui.wait_for_touch():
+                        await self.power.wake()
+                else:
+                    await asyncio.sleep_ms(settings.TOUCH_IDLE_POLL_MS)
+                continue
+            self.touch_handler.update(self.touch_gui.get_point() if down else None)
 
             await asyncio.sleep_ms(
                 settings.TOUCH_POLL_MS
@@ -615,6 +643,9 @@ class AppManager:
             delay = 5000
         failed = False
         while True:
+            if self.power.off:
+                await asyncio.sleep_ms(delay)
+                continue
             try:
                 temperature, humidity = await sensor.read_async()
             except OSError as exc:
@@ -648,12 +679,12 @@ class AppManager:
                 self._request_render()
             if panel is not None and panel.visible:
                 panel.tick(time.ticks_ms())
-            await asyncio.sleep_ms(200)
+            await asyncio.sleep_ms(1000 if self.power.off else 200)
 
     # -----------------------------
     # run system
     # -----------------------------
-    async def run(self):
+    async def run(self, boot_start=None):
         source = settings.POSITION_SOURCE
         if source not in ("none", "gnss", "gpx_sim"):
             raise ValueError("Unknown position source: " + str(source))
@@ -666,6 +697,9 @@ class AppManager:
             if source == "gpx_sim"
             else "GPS off"
         )
+        if boot_start is not None:
+            self._boot_start = boot_start
+            self._request_render()
         asyncio.create_task(self._ui_loop())
         asyncio.create_task(self._touch_loop())
         asyncio.create_task(self._status_loop())

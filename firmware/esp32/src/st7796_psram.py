@@ -9,12 +9,8 @@ triangle_*, text, blit, flush and flush_full.
 import math
 import time
 
-import arial16
-import arial24
-import arial30
 import config
 import framebuf
-import speed_font
 from machine import PWM, SPI, Pin
 
 # ST7796 commands
@@ -31,10 +27,10 @@ _MADCTL = 0x36
 _COLMOD = 0x3A
 
 _FONT_MAP = {
-    16: arial16,
-    24: arial24,
-    30: arial30,
-    48: speed_font,
+    16: "arial16",
+    24: "arial24",
+    30: "arial30",
+    48: "speed_font",
 }
 _DIRTY_BAND_HEIGHT = 64
 
@@ -49,10 +45,12 @@ except AttributeError:
 try:
     import micropython
 except ImportError:  # CPython host tests
+
     def _swap_rgb565(buffer, start, end):
         for i in range(start, end, 2):
             buffer[i], buffer[i + 1] = buffer[i + 1], buffer[i]
 else:
+
     @micropython.viper
     def _swap_rgb565(buffer, start: int, end: int):
         # Dirty rows can begin or end on an odd pixel. Handle the edge
@@ -134,6 +132,7 @@ class ST7796DisplayPSRAM:
         self.dc = Pin(pin_dc, Pin.OUT, value=1)
         self.rst = Pin(pin_rst, Pin.OUT, value=1)
 
+        self._led_pin = pin_led
         self.led = PWM(Pin(pin_led), freq=1000)
         self.set_backlight(0)
 
@@ -163,6 +162,28 @@ class ST7796DisplayPSRAM:
             self.led.duty_u16((level * 65535) // 100)
         else:
             self.led.duty((level * 1023) // 100)
+
+    def sleep_in(self):
+        self.set_backlight(0)
+        self._prepare_spi()
+        self._cmd(0x28)  # DISPOFF
+        self._cmd(0x10)  # SLPIN
+
+    def park_backlight(self):
+        self.led.deinit()
+        Pin(self._led_pin, Pin.OUT, value=0)
+
+    def restore_backlight(self):
+        self.led = PWM(Pin(self._led_pin), freq=1000, duty_u16=0)
+
+    def sleep_out(self):
+        self._prepare_spi()
+        self._cmd(_SLPOUT)
+
+    def resume_display(self):
+        self._prepare_spi()
+        self._cmd(_DISPON)
+        self.mark_full_dirty()
 
     def _write_cmd(self, command, data=None):
         self._one[0] = command
@@ -513,6 +534,9 @@ class ST7796DisplayPSRAM:
         if font is None:
             raise ValueError("font_size must be 8, 16, 24, 30 or 48")
 
+        if isinstance(font, str):
+            font = __import__(font)
+            _FONT_MAP[font_size] = font
         glyph, glyph_h, glyph_w = font.get_ch(char)
         glyph_buffer = bytearray(glyph)
         glyph_fb = framebuf.FrameBuffer(

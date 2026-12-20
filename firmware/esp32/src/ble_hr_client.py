@@ -187,6 +187,7 @@ class HeartRateClient:
                 self._cleaning = False
 
     async def _run(self, session):
+        ble = None
         self._running = True
         try:
             if not self._current(session):
@@ -290,3 +291,12 @@ class HeartRateClient:
             self._task = None
             if self._visible and session != self._session:
                 self._start_worker()
+            elif ble is not None:
+                # HR is currently the only BLE user. Release the controller
+                # after scan/connection cleanup, never during a picker restart.
+                try:
+                    import aioble
+
+                    aioble.stop()
+                except (ImportError, AttributeError, OSError):
+                    pass

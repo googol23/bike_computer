@@ -5,9 +5,9 @@ Technical handoff for the current working tree. For a quick introduction and dep
 ## Runtime at a glance
 
 - **Platform:** MicroPython on ESP32-S3 N16R8 with PSRAM; the startup path uses a 320 × 480 ST7796 RGB565 framebuffer (`firmware/esp32/src/st7796_psram.py`, approximately 300 KiB), shared SPI, and an XPT2046 touch controller.
-- **Entry point:** `firmware/esp32/src/main.py` creates the GNSS UART, BQ25185 status reader, HTU21 I²C sensor, SPI bus, display, touch controller, and `AppManager`, then calls `asyncio.run(main())`. `firmware/esp32/src/htu21.py` is uploaded to the device root as `htu21.py`.
+- **Entry point:** `firmware/esp32/src/main.py` creates the GNSS UART only for `gnss`, plus the BQ25185 status reader, HTU21 I²C sensor, SPI bus, display, touch controller, and `AppManager`, then calls `asyncio.run(main())`. `firmware/esp32/src/htu21.py` is uploaded to the device root as `htu21.py`.
 - **Scheduled in `AppManager.run()`:** debounced touch polling, an event-driven HUD render/flush task, and a timer/reminder status task. The elapsed timer starts there. The framebuffer remains in PSRAM, and the driver transfers only dirty bands; contiguous full-width bands still transfer together.
-- **Position source:** `firmware/esp32/src/settings.py` defaults `POSITION_SOURCE` to `"none"`. `"gnss"` schedules `_gnss_loop()`; `"gpx_sim"` schedules a finite sample-route simulator that yields to the UI and does not feed the recorder. The optional HTU21 hardware diagnostics task is independent of the position source. The BLE server is implemented in `ble_gps_server.py` but is not instantiated or run by `main.py`. The SD card is deselected on the SPI bus but not mounted. LED status code is imported but not started. The BQ25185 task polls every 50 ms and logs confirmed changes over serial with uptime and raw STAT1/STAT2. Six matching samples confirm a state. Four transitions in 40 polls signal `unstable` until 40 quiet intervals pass. `idle_or_full` (1,1) cannot distinguish absent input from charge completion; (0,0) remains `unknown`.
+- **Position source:** `firmware/esp32/src/settings.py` defaults `POSITION_SOURCE` to `"none"`. `"gnss"` schedules `_gnss_loop()`; `"gpx_sim"` schedules a finite sample-route simulator that yields to the UI and does not feed the recorder. The optional HTU21 hardware diagnostics task is independent of the position source. The BLE server is implemented in `ble_gps_server.py` but is not instantiated or run by `main.py`. The SD card is deselected on the SPI bus but not mounted. The LED status controller is not initialized. The BQ25185 task polls every 50 ms and logs confirmed changes over serial with uptime and raw STAT1/STAT2. Six matching samples confirm a state. Four transitions in 40 polls signal `unstable` until 40 quiet intervals pass. `idle_or_full` (1,1) cannot distinguish absent input from charge completion; (0,0) remains `unknown`.
 - **Effect:** Touch and the dashboard work without GNSS. Speed stays `--` without a fresh fix. A three-second gap in valid fixes clears live speed and the maneuver, breaks the distance anchor, and reports `GPS fix lost`. Live speed/navigation do not depend on the elapsed timer being paused. Recording only receives real GNSS fixes.
 
 ## Active hardware mapping
@@ -43,7 +43,7 @@ The **Routes** picker is modal. The touch handler requires two stable press samp
 
 ## Hardware telemetry
 
-The HTU21 is a hardware diagnostic, not a ride metric. `HTU21_SERIAL = True` streams `HTU21 temp_c=23.72 humidity_rh=45.45` on the application serial console at the configured `HTU21_PERIOD_MS` interval (default 5 seconds). `HTU21_OSD = True` adds a small live readout at the right of the bottom strip, leaving reminders on the left. It is enabled in the current configuration; set it to false for serial-only diagnostics. Disable both to skip sensor initialization and polling. Missing reads are reported once per failure streak and the overlay clears until valid data returns. Samples are not added to GPX or written to flash. RGB LED controls and pin assignments are unchanged.
+The HTU21 is a hardware diagnostic, not a ride metric. `HTU21_SERIAL = True` (off by default) streams `HTU21 temp_c=23.72 humidity_rh=45.45` on the application serial console at the configured `HTU21_PERIOD_MS` interval (default 5 seconds). `HTU21_OSD = True` adds a small live readout at the right of the bottom strip, leaving reminders on the left. The OSD is enabled by default; for serial-only diagnostics enable serial and disable the OSD. Disable both to skip sensor initialization and polling. Missing reads are reported once per failure streak and the overlay clears until valid data returns. Samples are not added to GPX or written to flash. RGB LED controls and pin assignments are unchanged.
 
 ## GUI themes
 
@@ -78,14 +78,29 @@ Run the host suite from the repository root: `python3 -B -m unittest discover -s
 4. With `gnss`, verify waiting, 0 km/h with a valid fix, real motion, fix loss/recovery, and recorder start/pause/stop/save. Download the saved GPX and inspect its points. Test a failed save without risking an existing ride.
 5. Set `UI_PROFILE = True` for LCD-byte counts, SPI flush time, and **debounced** tap-to-LCD time. For physical release-to-feedback, use a video/touch trace and check the initial p95 target of 150 ms. Compare screen current at the same brightness before/after, and free heap before/after repeated route changes. Disable profiling afterwards.
 
-Physical button events, charging UI, sensor display, the BLE GPS server, SD mounting, and LED status remain deferred.
+Physical button events, charging UI, the BLE GPS server, SD mounting, and LED status remain deferred.
+
+### Power management — hardware acceptance pending
+
+`power_manager.py` runs from the touch task. In an idle session the backlight dims to 10% at 60 seconds and the ST7796 sleeps at 180 seconds. Tap once to restore the prior brightness; release before tapping a control. Screen standby suspends LCD transfers and HTU21 sampling. The XPT2046 stays powered and uses its active-low PENIRQ (GPIO 14). The app, timer and charger monitor continue running. UI metrics and HTU21 serial streaming default to off.
+
+**Ride → Sleep** requests deep sleep. With GNSS or simulation configured, a loaded route, route preparation, a modal, HR activity, a paused timer, recording, unsaved points or a recorder error, this control only sleeps the display and automatic dim/off is suppressed. The elapsed timer starts at boot, so a running timer alone does not block deep sleep. **Deep sleep reboots the app, resetting elapsed time and other RAM state**; the brightness preset is retained in RTC memory. The charger hardware remains autonomous. Skipping GNSS UART setup does not power down a receiver wired to 3.3 V. No button wake is configured.
+
+**Verified on the board:** Manual deep sleep recovered on the 15-second timer (wake reason `4`). Touch woke the board via GPIO 14 (reason `2`) before and after startup optimization. The owner confirmed idle dimming, screen standby and tap-to-resume. Startup speed is accepted for now; one software reset showed the startup message at 1.68 s and first dashboard frame at 5.02 s from `main.py` entry, not from a physical tap.
+
+**Deferred — resume here.** Keep `SLEEP_FALLBACK_MS = 15_000` and `AUTO_DEEP_SLEEP_MS = 0` until reliability is verified.
+
+1. With the faulty battery isolated and stable power, use `POSITION_SOURCE = "none"`, no route and a fresh dashboard. Run the first five consecutive **Ride → Sleep** cycles (not yet run). Wait three seconds each time, then tap once: center, top left, top right, bottom left, bottom right.
+2. Extend to 20 cycles total. Record wake reason `2` versus timer fallback `4` for each. Check for immediate reboots, accidental actions, lost brightness settings and boot loops. Verify GPIO 14 stays high when released.
+3. Check screen standby during recording, resume and confirm uninterrupted GPX data. Reopen HR after closing it and verify BLE reconnects.
+4. **Only after reliable touch wake**, set `SLEEP_FALLBACK_MS = 0` for indefinite sleep. Optionally set `AUTO_DEEP_SLEEP_MS = 600_000` for automatic deep sleep after ten idle minutes (default `0`, disabled). Keep dim < display off < automatic deep sleep. Verify no unexpected wake overnight. Battery measurements remain deferred.
 
 ### BQ25185 hardware acceptance pending
 
-**Host tests passed; the new monitor has not been deployed.** A temporary GPIO probe saw STAT1/STAT2 (GPIO 4/5) at (1,1) for 150 unplugged samples and (1,0) for 201 consecutive powered samples after initial fluctuations. On disconnect the LED went out and the screen stayed on, but the probe was no longer running. The LED also flickered when the battery cable moved. The cause of the GPIO fluctuations is unconfirmed.
+**Monitor deployed; battery transitions still need verification.** The dashboard logged `idle_or_full` (1,1) with charger input powered and the faulty battery isolated. This is not a charge-completion test. A temporary GPIO probe saw STAT1/STAT2 (GPIO 4/5) at (1,1) for 150 unplugged samples and (1,0) for 201 consecutive powered samples after initial fluctuations. On disconnect the LED went out and the screen stayed on, but the probe was no longer running. The LED also flickered when the battery cable moved. The cause of the GPIO fluctuations is unconfirmed.
 
 1. Repair and verify the intermittent battery connection before powered testing. Do not reproduce the fault by moving a live cable; use `tests/host/test_charger.py` for instability and recovery tests.
-2. Deploy the firmware and passively monitor serial output without interrupting the dashboard. With ESP32 USB attached and charger input disconnected, expect one `idle_or_full` report (1,1).
+2. Passively monitor serial output without interrupting the dashboard. With ESP32 USB attached and charger input disconnected, expect one `idle_or_full` report (1,1).
 3. With a battery that needs charging, connect charger input and check for `charging` (1,0). Disconnect input and verify return to `idle_or_full` (1,1). Record timestamps, raw pins and LED behavior. Check for no duplicate reports while stable and responsive touch/display throughout.
 4. Charge completion and fault indications remain unverified on hardware. Do not infer a full battery from (1,1) alone.
 

@@ -1,4 +1,3 @@
-from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m
 
 from theme import COLORS
@@ -19,7 +18,7 @@ class RouteWidget(Widget):
     ):
         super().__init__(name, x, y, w, h)
         self.padding = 10
-        self.streamer: GPXStreamer | None = None
+        self.streamer = None
 
         self.location_widget = LocationWidget("location_on_route", 0, 0, 5, 5, COLORS["route_position"])
 
@@ -46,7 +45,7 @@ class RouteWidget(Widget):
 
         self.widgets = [self.location_widget, self.map_scale]
 
-    def set_streamer(self, streamer: GPXStreamer) -> None:
+    def set_streamer(self, streamer) -> None:
         self.streamer = streamer
         self.project_to_screen()
         self.dirty = True

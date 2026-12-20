@@ -12,14 +12,20 @@ TOUCH_IDLE_POLL_MS = 20
 
 BACKLIGHT_PRESETS = (30, 65, 100)
 BACKLIGHT_START_PRESET = 1
+DISPLAY_DIM_MS = 60_000
+DISPLAY_OFF_MS = 180_000
+DIM_BRIGHTNESS = 10
+# Enable only after verifying PENIRQ wake on the assembled board.
+AUTO_DEEP_SLEEP_MS = 0  # Suggested: 600_000; zero disables automatic reboot.
+SLEEP_FALLBACK_MS = 15_000  # Set to zero for touch-only wake after validation.
 HYDRATION_INTERVAL_S = 15 * 60
 FOOD_INTERVAL_S = 45 * 60
 UI_PROFILE = False
-UI_METRICS_OSD = True  # Updates/s, draw time and LCD flush time.
+UI_METRICS_OSD = False  # Updates/s, draw time and LCD flush time.
 UI_THEME = "dark"  # "debug" (RGBW references), "dark", or "light".
 
 # HTU21 hardware diagnostics; no ride data or GPS dependency.
-HTU21_SERIAL = True
+HTU21_SERIAL = False
 HTU21_OSD = True
 HTU21_PERIOD_MS = 5000
 

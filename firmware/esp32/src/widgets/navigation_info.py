@@ -1,5 +1,4 @@
 from arrow_sprites import SIGN_TO_FILE, ArrowSprites
-from gpx.navigation import NavigationStreamer
 from gpx.utils import distance_2d_m
 
 from theme import COLORS
@@ -16,7 +15,7 @@ class NavigationInfoWidget(Widget):
     def __init__(self, name, x, y, w, h):
         super().__init__(name, x, y, w, h)
 
-        self.nav_streamer: NavigationStreamer | None = None
+        self.nav_streamer = None
         self.position_status = None
         self._sign = None
 

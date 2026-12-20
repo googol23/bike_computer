@@ -6,7 +6,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str((Path(__file__).resolve().parents[2] / "firmware/esp32/src")))
 
@@ -104,6 +104,37 @@ class DisplayTests(unittest.TestCase):
         self.windows = []
         self.display.set_window = lambda *bounds: self.windows.append(bounds)
 
+    def test_standby_latches_short_tap_and_detaches_irq(self):
+        touch = object.__new__(self.touch.XPT2046)
+        touch.irq = Mock()
+        touch.irq.value.return_value = 1
+
+        async def tap(waiter, timeout):
+            self.assertEqual(timeout, 1000)
+            touch.irq.irq.call_args.kwargs["handler"](touch.irq)
+            await waiter
+
+        with (
+            patch.object(Pin, "IRQ_FALLING", 2, create=True),
+            patch.multiple(
+                asyncio, ThreadSafeFlag=asyncio.Event, wait_for_ms=tap, create=True
+            ),
+        ):
+            self.assertTrue(asyncio.run(touch.wait_for_touch()))
+        touch.irq.irq.assert_called_with(handler=None)
+
+    def test_panel_standby_and_full_refresh_on_resume(self):
+        commands = []
+        self.display._cmd = commands.append
+        self.display.set_backlight(65)
+        self.display.sleep_in()
+        self.assertEqual(self.display.led.duty, 0)
+        self.display.sleep_out()
+        self.display.resume_display()
+        self.assertEqual(commands, [0x28, 0x10, 0x11, 0x29])
+        self.display.flush()
+        self.assertEqual(self.display.last_flush_bytes, 320 * 480 * 2)
+
     def test_far_apart_updates_skip_clean_rows_and_idle_sends_nothing(self):
         d = self.display
         d._mark_dirty(8, 10, 4, 3)
@@ -171,6 +202,19 @@ class DisplayTests(unittest.TestCase):
         app._tap((ride.brightness_button.x + 1, ride.brightness_button.y + 1))
         self.assertNotEqual(ride.brightness_button.text.text, old)
         self.assertEqual(self.display.led.duty, 65535)
+
+    def test_route_picker_waits_for_explicit_request(self):
+        app = AppManager(self.display, None, None, [])
+        nav = app.hud.widgets["NAVIGATION"]
+        app.hud.render()
+        nav.touch_target((100, 200))
+        nav.update(None)
+        self.assertFalse(app.power.protected())
+        self.assertIsNone(nav._route_list)
+        with patch("widgets.route_list.RouteListWidget.open"):
+            app._open_routes()
+        self.assertIsNotNone(nav._route_list)
+        self.assertIs(app.hud.modal, nav.route_list)
 
     def test_ui_waits_for_invalidation(self):
         async def run():

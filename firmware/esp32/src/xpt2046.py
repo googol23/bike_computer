@@ -49,6 +49,22 @@ class XPT2046:
             self.cs.on()
         return ((self._rx[1] << 8) | self._rx[2]) >> 3
 
+    async def wait_for_touch(self):
+        # No SPI sampling while asleep. Latch even short taps between checks
+        # of the automatic deep-sleep deadline.
+        import asyncio
+
+        flag = asyncio.ThreadSafeFlag()
+        self.irq.irq(handler=lambda pin: flag.set(), trigger=Pin.IRQ_FALLING)
+        try:
+            if not self.touched():
+                await asyncio.wait_for_ms(flag.wait(), 1000)
+            return True
+        except asyncio.TimeoutError:
+            return self.touched()
+        finally:
+            self.irq.irq(handler=None)
+
     def touched(self):
         return self.irq.value() == 0
 

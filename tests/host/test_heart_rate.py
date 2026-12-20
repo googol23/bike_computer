@@ -429,6 +429,15 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: self.client._task is None)
         self.assertFalse(self.ble.scanning or self.ble.connected)
 
+    async def test_radio_shutdown_after_disconnect(self):
+        radio = Mock()
+        with patch.dict(sys.modules, {"aioble": radio}):
+            self.client.start()
+            await self.until(lambda: self.ble.stage == "notify")
+            radio.stop.assert_not_called()
+            await self.stop()
+            radio.stop.assert_called_once()
+
     async def test_invalid_freshness_stale_recovery_and_disconnect(self):
         self.client.start()
         await self.until(lambda: self.ble.stage == "notify")

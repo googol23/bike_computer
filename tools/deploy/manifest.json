@@ -9,6 +9,10 @@
       "/app.py"
     ],
     [
+      "firmware/esp32/src/power_manager.py",
+      "/power_manager.py"
+    ],
+    [
       "firmware/esp32/src/arial16.py",
       "/arial16.py"
     ],

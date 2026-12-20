@@ -351,19 +351,19 @@ class ControlTests(unittest.TestCase):
         navigation.nav_info_widget.nav_streamer = previous_nav
 
         with patch(
-            "widgets.navigation.GPXStreamer", side_effect=OSError("missing GPX")
+            "gpx.streamer.GPXStreamer", side_effect=OSError("missing GPX")
         ):
             with self.assertRaisesRegex(OSError, "missing GPX"):
                 navigation.load_route("missing.gpx")
         candidate = Mock()
         candidate.get_next_d_km.side_effect = ValueError("corrupt GPX")
-        with patch("widgets.navigation.GPXStreamer", return_value=candidate):
+        with patch("gpx.streamer.GPXStreamer", return_value=candidate):
             with self.assertRaisesRegex(ValueError, "corrupt GPX"):
                 navigation.load_route("corrupt.gpx")
         candidate.rcb.close.assert_called_once_with()
         candidate = Mock()
         candidate.stream_navigation.side_effect = ValueError("corrupt navigation")
-        with patch("widgets.navigation.GPXStreamer", return_value=candidate):
+        with patch("gpx.streamer.GPXStreamer", return_value=candidate):
             with self.assertRaisesRegex(ValueError, "corrupt navigation"):
                 navigation.load_route("corrupt-nav.gpx")
         candidate.rcb.close.assert_called_once_with()
@@ -393,7 +393,7 @@ class ControlTests(unittest.TestCase):
         )
         self.assertEqual(route_list.selected_index, 0)
         with patch(
-            "widgets.navigation.GPXStreamer", side_effect=OSError("GPX missing")
+            "gpx.streamer.GPXStreamer", side_effect=OSError("GPX missing")
         ):
             with patch("builtins.print") as log:
                 route_list.load_selected_route()

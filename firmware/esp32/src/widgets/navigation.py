@@ -1,16 +1,12 @@
 import asyncio
 import os
 
-from gpx.navigation import NavigationStreamer
-from gpx.route_cache import RouteEntry
-from gpx.streamer import GPXStreamer
 from gpx.utils import distance_2d_m
 
 from theme import COLORS
 
 from .navigation_info import NavigationInfoWidget
 from .route import RouteWidget
-from .route_list import RouteListWidget
 from .widget import Widget
 
 
@@ -26,8 +22,8 @@ class NavigationWidget(Widget):
         self.last_lon = None
         self._map_anchor = None
 
-        self.streamer: GPXStreamer | None = None
-        self.nav_streamer: NavigationStreamer | None = None
+        self.streamer = None
+        self.nav_streamer = None
 
         margin = 5
 
@@ -60,16 +56,25 @@ class NavigationWidget(Widget):
         # or whenever the area is reaused by childern
         self.clear_before_render = True
 
-        self.route_list = RouteListWidget(
-            "Route list",
-            x,
-            y,
-            w,
-            h,
-            on_route_selected=self.start_navigation,
-            on_route_selected_async=self.load_prepared_route if async_routes else None,
-            on_changed=self.route_list_changed,
-        )
+        self._async_routes = async_routes
+        self._route_list = None
+
+    @property
+    def route_list(self):
+        if self._route_list is None:
+            from .route_list import RouteListWidget
+
+            self._route_list = RouteListWidget(
+                "Route list", self.x, self.y, self.w, self.h,
+                on_route_selected=self.start_navigation,
+                on_route_selected_async=self.load_prepared_route if self._async_routes else None,
+                on_changed=self.route_list_changed,
+            )
+        return self._route_list
+
+    @property
+    def preparing_route(self):
+        return self._route_list is not None and self._route_list._job is not None
 
     def open(self):
         super().open()
@@ -77,7 +82,7 @@ class NavigationWidget(Widget):
         if self.last_lat is not None:
             self.route_widget.update((self.last_lat, self.last_lon))
 
-    def start_navigation(self, route: RouteEntry):
+    def start_navigation(self, route):
         print(f"[DEBUG] Starting navigation for {route.name}")
         self.load_route(route.gpx_path)
 
@@ -86,15 +91,15 @@ class NavigationWidget(Widget):
         self.dirty = True
 
     def touch_target(self, point):
-        if self.visible:
-            return self.route_list.touch_target(point)
+        if self.visible and self._route_list is not None:
+            return self._route_list.touch_target(point)
         return None
 
     def handle_touch(self, point, event_type):
         if not self.visible:
             return
 
-        if self.route_list.visible:
+        if self._route_list is not None and self._route_list.visible:
             self.route_list.handle_touch(point, event_type)
             self.route_list_changed()
 
@@ -108,6 +113,8 @@ class NavigationWidget(Widget):
             self.request_render()
 
     def load_route(self, gpx_path):
+        from gpx.streamer import GPXStreamer
+
         candidate = None
         try:
             candidate = GPXStreamer(gpx_path)
@@ -123,6 +130,9 @@ class NavigationWidget(Widget):
         self._apply_route(candidate, nav_streamer)
 
     async def load_prepared_route(self, route):
+        from gpx.navigation import NavigationStreamer
+        from gpx.streamer import GPXStreamer
+
         candidate = None
         steps = None
         applied = False
@@ -187,7 +197,7 @@ class NavigationWidget(Widget):
         self.dirty = True
 
     def update(self, values):
-        map_visible = self.visible and not self.route_list.visible
+        map_visible = self.visible and not (self._route_list and self._route_list.visible)
         if values is None:
             self.last_lat = self.last_lon = None
             self.nav_info_widget.position_status = "Waiting for GPS"
@@ -229,7 +239,7 @@ class NavigationWidget(Widget):
         if not self.visible or not self.dirty:
             return
 
-        if self.route_list.visible:
+        if self._route_list is not None and self._route_list.visible:
             self.route_list.render(display)
             self.dirty = False
             return

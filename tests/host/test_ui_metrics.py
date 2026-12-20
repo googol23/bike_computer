@@ -17,6 +17,7 @@ class UiMetricsTests(unittest.TestCase):
     def run_frames(self, frames, enabled=True):
         app = object.__new__(AppManager)
         metrics = TextWidget("UI_METRICS", 0, 0, 173, 24, "UI --", 8)
+        app.power = app_module.PowerManager(app)
         app._ui_metrics = metrics if enabled else None
         alarms = SimpleNamespace(dirty=False, visible=False)
         display = SimpleNamespace(last_flush_bytes=0)

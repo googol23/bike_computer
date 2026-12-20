@@ -67,6 +67,7 @@ class AppDataTests(unittest.TestCase):
     def setUp(self):
         self.app = object.__new__(AppManager)
         self.app.charger = None
+        self.app.power = app_module.PowerManager(self.app)
         self.app.timer = FakeTimer()
         self.app.sensors = []
         self.app.recorder = FakeRecorder()
@@ -364,7 +365,7 @@ class AppDataTests(unittest.TestCase):
 
         async def check():
             with (
-                patch.object(app_module, "GPXStreamer", return_value=route),
+                patch("gpx.streamer.GPXStreamer", return_value=route),
                 patch.object(
                     app_module.asyncio, "sleep", new_callable=AsyncMock
                 ) as sleep,
