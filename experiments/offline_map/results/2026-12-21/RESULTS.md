@@ -46,6 +46,15 @@ the display but failed at SD CMD0 with `OSError: no SD card`; see
 modes ran. USB connectivity is confirmed; SD availability remains unconfirmed.
 Card presence/seating and wiring require physical inspection before retrying.
 
+## Timeout investigation
+
+See [TRANSFER_DIAGNOSIS.md](TRANSFER_DIAGNOSIS.md) for read-only measurements.
+The installed mpremote 0.4.0 sends 256-byte chunks as separate escaped Python
+commands. Actual-payload commands without flash writes took about 100 ms each;
+507 chunks project to 50.79 seconds before flash-write overhead. The latest
+30-second host cutoff was therefore too short to establish a transfer stall.
+Earlier EOF errors and the observed brownout remain separate incidents.
+
 ## Authorized internal-flash fallback after SD absence confirmed
 
 The user confirmed that the SD slot is empty and authorized the internal-flash
