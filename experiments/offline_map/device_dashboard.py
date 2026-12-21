@@ -1,0 +1,414 @@
+"""Experimental in-RAM dashboard overlay. Host prepends device_bench helpers.
+
+Never install as main.py. REPLAY_POINTS and EXPECTED_HEADER come from host.
+"""
+
+import asyncio
+import builtins
+
+import app as app_module
+import framebuf
+import settings
+from widgets.route import RouteWidget
+
+# Runtime-only setting. No settings.py write, UART fixes or recorder callbacks.
+settings.POSITION_SOURCE = "gpx_sim"
+settings.UI_PROFILE = False
+settings.UI_METRICS_OSD = True
+
+
+class DashboardMap(RouteWidget):
+    def __init__(self, original, file, header):
+        super().__init__(original.name, original.x, original.y, original.w, original.h)
+        _, _, w, h, _, self.period, self.frames, self.count, _ = header
+        if (self.x, self.y, self.w, self.h) != (MAP_X, MAP_Y, w, h):
+            raise ValueError("Pack does not fit deployed navigation viewport")
+        self.file = file
+        self.stride = ((w * h * 2 + 511) // 512) * 512
+        self.base = bytearray(self.stride)
+        self.base_fb = framebuf.FrameBuffer(self.base, w, h, framebuf.RGB565)
+        self.restorer = None
+        self.samples = bytearray(self.count * SAMPLE_SIZE)
+        file.seek(BLOCK + self.frames * self.stride)
+        read_exact(file, self.samples)
+        self.current = -1
+        self.index = self.painted = -1
+        self.old_x = self.old_y = 0
+        self.force = True
+        self.loads = self.read_us = self.draw_us = self.max_read_us = 0
+
+    def set_streamer(self, streamer):
+        self.streamer = streamer
+
+    def project_to_screen(self):
+        # The offline pack already uses north-up Mercator coordinates.
+        pass
+
+    def _mark_all_dirty(self):
+        self.dirty = True
+        self.force = True
+
+    def update(self, values):
+        self.dirty = self.dirty or self.index != self.painted
+
+    def render(self, display):
+        if self.index < 0:
+            self.dirty = False
+            return
+        frame, x, y = struct.unpack_from(SAMPLE, self.samples, self.index * SAMPLE_SIZE)
+        if not (
+            0 <= frame < self.frames
+            and RADIUS <= x < self.w - RADIUS
+            and RADIUS <= y < self.h - RADIUS
+        ):
+            raise ValueError("Invalid replay sample")
+        changed = frame != self.current
+        if changed:
+            t = time.ticks_us()
+            self.file.seek(BLOCK + frame * self.stride)
+            read_exact(self.file, self.base)
+            duration = time.ticks_diff(time.ticks_us(), t)
+            self.read_us += duration
+            self.max_read_us = max(self.max_read_us, duration)
+            self.loads += 1
+        t = time.ticks_us()
+        if self.restorer is None:
+            self.restorer = MarkerRestore(display, self.base_fb, framebuf)
+        if changed or self.force:
+            display.blit(self.base_fb, self.x, self.y, self.w, self.h)
+        elif (x, y) != (self.old_x, self.old_y):
+            self.restorer.restore(self.old_x, self.old_y)
+        if changed or self.force or (x, y) != (self.old_x, self.old_y):
+            marker(display, x, y)
+            # Attribution is refreshed if a marker restoration touches it.
+            display.text(
+                self.x + 1,
+                self.y + 1,
+                self.w - 2,
+                8,
+                "OSM contributors",
+                0xFFFF,
+                font_size=8,
+            )
+        self.draw_us += time.ticks_diff(time.ticks_us(), t)
+        self.current, self.old_x, self.old_y = frame, x, y
+        self.painted = self.index
+        self.force = self.dirty = False
+
+
+class DashboardApp(app_module.AppManager):
+    async def gnss_sim_loop(self):
+        self._set_gps_status("Simulation")
+        period_us = self.map.period * 1000
+        due = time.ticks_us()
+        for i, point in enumerate(REPLAY_POINTS):
+            self.map.index = i
+            if self.pending is not None:
+                self.coalesced += 1
+            self.pending = (i, due)
+            # Exercise occlusion/reopen through the actual panel selector.
+            if i == len(REPLAY_POINTS) // 3:
+                self._select_panel("ROUTE_RECORDER")
+                print("PANEL_TEST Ride")
+            if i == len(REPLAY_POINTS) // 3 + 2:
+                self._select_panel("NAVIGATION")
+                print("PANEL_TEST Dashboard")
+            t = time.ticks_us()
+            self.on_gpx(point[0], point[1], 25, 2)
+            self.max_fix_us = max(self.max_fix_us, time.ticks_diff(time.ticks_us(), t))
+            due = time.ticks_add(due, period_us)
+            wait = time.ticks_diff(due, time.ticks_us())
+            if wait < 0:
+                self.replay_late += 1
+                due = time.ticks_us()
+            else:
+                await asyncio.sleep_ms((wait + 999) // 1000)
+        self._set_gps_status("Sim finished")
+        self.finished.set()
+
+    def _open_routes(self):
+        print("FIXED_ROUTE_TEST: route switching disabled; pack is route-specific")
+
+    async def heartbeat(self):
+        last_report = time.ticks_ms()
+        while True:
+            due = time.ticks_add(time.ticks_us(), 20000)
+            await asyncio.sleep_ms(20)
+            self.max_loop_lag_us = max(
+                self.max_loop_lag_us, max(0, time.ticks_diff(time.ticks_us(), due))
+            )
+            self.low_free = min(self.low_free, gc.mem_free())
+            if time.ticks_diff(time.ticks_ms(), last_report) >= 5000:
+                last_report = time.ticks_ms()
+                print(
+                    "DASH_SAMPLE",
+                    self.map.index,
+                    "gc_free",
+                    gc.mem_free(),
+                    "ui_flushes",
+                    self.flushes,
+                    "pixel_bytes",
+                    self.pixel_bytes,
+                    "max_flush_us",
+                    self.max_flush_us,
+                    "max_loop_lag_us",
+                    self.max_loop_lag_us,
+                    "delivery_misses",
+                    self.delivery_misses,
+                    "map_visible",
+                    self.hud.widgets["NAVIGATION"].visible,
+                )
+
+    async def run(self, boot_start=None):
+        self.finished = asyncio.Event()
+        self.flushes = self.pixel_bytes = self.flush_us = self.ui_draw_us = 0
+        self.max_flush_us = self.max_loop_lag_us = self.max_fix_us = 0
+        self.delivery_misses = self.replay_late = self.coalesced = self.errors = 0
+        self.deliveries = self.hidden_deliveries = self.max_delivery_us = 0
+        self.pending = None
+        self.arrow_decodes = self.arrow_decode_us = self.max_arrow_decode_us = 0
+        self.last_ui_draw_us = 0
+        self.low_free = gc.mem_free()
+        nav = self.hud.widgets["NAVIGATION"]
+        file = open("/_offline_bench.omap", "rb")
+        header = struct.unpack(HEADER, file.read(HEADER_SIZE))
+        if header != EXPECTED_HEADER:
+            raise ValueError("Uploaded pack differs from host test header")
+        self.map = DashboardMap(nav.route_widget, file, header)
+        nav.route_widget = self.map
+        nav.widgets[0] = self.map
+        self.hud.widgets["ROUTE_RECORDER"].can_record = False
+        self.hud.widgets["ROUTE_RECORDER"]._sync_controls()
+
+        # Read prepared caches only, never build/replace route files.
+        class Route:
+            gpx_path = "routes/arheilgen_to_ludwigsturm.gpx"
+
+        await nav.load_prepared_route(Route())
+        original_render = self.hud.render
+        original_flush = self.display.flush
+        import widgets.navigation_info as nav_info_module
+
+        original_arrow = nav_info_module.ArrowSprites
+
+        def profile_arrow(*args, **kwargs):
+            t = time.ticks_us()
+            result = original_arrow(*args, **kwargs)
+            duration = time.ticks_diff(time.ticks_us(), t)
+            self.arrow_decodes += 1
+            self.arrow_decode_us += duration
+            self.max_arrow_decode_us = max(self.max_arrow_decode_us, duration)
+            print(
+                "DASH_ARROW_DECODE", "sample", self.map.index, "duration_us", duration
+            )
+            return result
+
+        def render():
+            t = time.ticks_us()
+            original_render()
+            self.last_ui_draw_us = time.ticks_diff(time.ticks_us(), t)
+            self.ui_draw_us += self.last_ui_draw_us
+
+        def flush():
+            t = time.ticks_us()
+            result = original_flush()
+            end = time.ticks_us()
+            duration = time.ticks_diff(end, t)
+            self.flush_us += duration
+            self.max_flush_us = max(self.max_flush_us, duration)
+            if self.display.last_flush_bytes:
+                self.flushes += 1
+                self.pixel_bytes += self.display.last_flush_bytes
+            if self.pending is not None:
+                index, due = self.pending
+                visible = nav.visible and not (
+                    nav._route_list and nav._route_list.visible
+                )
+                if visible and self.map.painted == index:
+                    latency = time.ticks_diff(end, due)
+                    self.max_delivery_us = max(self.max_delivery_us, latency)
+                    if latency > self.map.period * 1000:
+                        self.delivery_misses += 1
+                        print(
+                            "DASH_LATE",
+                            index,
+                            "latency_us",
+                            latency,
+                            "ui_draw_us",
+                            self.last_ui_draw_us,
+                            "flush_us",
+                            duration,
+                            "map_frame",
+                            self.map.current,
+                        )
+                    self.deliveries += 1
+                    self.pending = None
+                elif not visible:
+                    self.hidden_deliveries += 1
+                    self.pending = None
+            return result
+
+        def exception_handler(loop, context):
+            self.errors += 1
+            print("DASH_TASK_ERROR", context)
+            self.finished.set()
+
+        asyncio.get_event_loop().set_exception_handler(exception_handler)
+        self.hud.render = render
+        self.display.flush = flush
+        memory("dashboard_before")
+        tasks("dashboard_before")
+        print(
+            "DASH_START",
+            "period_ms",
+            self.map.period,
+            "samples",
+            self.map.count,
+            "recording",
+            False,
+            "storage",
+            "internal_flash",
+            "sensor_count",
+            len(self.sensors),
+            "touch",
+            self.touch_gui is not None,
+        )
+        nav_info_module.ArrowSprites = profile_arrow
+        # Run the deployed coroutines with explicit task ownership so all are
+        # cancelled before the read-only guard is released after the finite test.
+        self.timer.start()
+        self._set_gps_status("Simulation")
+        self._boot_start = boot_start
+        self._request_render()
+        running = [
+            asyncio.create_task(coro)
+            for coro in (
+                self._ui_loop(),
+                self._touch_loop(),
+                self._status_loop(),
+                self.gnss_sim_loop(),
+                self.heartbeat(),
+            )
+        ]
+        if self.charger is not None:
+            running.append(asyncio.create_task(self._charger_loop()))
+        if (settings.HTU21_SERIAL or settings.HTU21_OSD) and self.sensors:
+            running.append(asyncio.create_task(self._sensor_reading()))
+        started = time.ticks_us()
+        try:
+            await self.finished.wait()
+            await asyncio.sleep_ms(100)
+            elapsed = time.ticks_diff(time.ticks_us(), started)
+            print(
+                "DASH_SUMMARY",
+                "elapsed_us",
+                elapsed,
+                "samples",
+                self.map.count,
+                "ui_flushes",
+                self.flushes,
+                "pixel_bytes",
+                self.pixel_bytes,
+                "ui_draw_us",
+                self.ui_draw_us,
+                "flush_us",
+                self.flush_us,
+                "max_flush_us",
+                self.max_flush_us,
+                "map_loads",
+                self.map.loads,
+                "map_read_us",
+                self.map.read_us,
+                "max_map_read_us",
+                self.map.max_read_us,
+                "map_draw_us",
+                self.map.draw_us,
+                "max_fix_us",
+                self.max_fix_us,
+                "max_loop_lag_us",
+                self.max_loop_lag_us,
+                "map_deliveries",
+                self.deliveries,
+                "hidden_deliveries",
+                self.hidden_deliveries,
+                "max_delivery_us",
+                self.max_delivery_us,
+                "delivery_misses",
+                self.delivery_misses,
+                "replay_late",
+                self.replay_late,
+                "coalesced",
+                self.coalesced,
+                "min_sampled_gc_free",
+                self.low_free,
+                "task_errors",
+                self.errors,
+                "arrow_decodes",
+                self.arrow_decodes,
+                "arrow_decode_us",
+                self.arrow_decode_us,
+                "max_arrow_decode_us",
+                self.max_arrow_decode_us,
+            )
+            tasks("dashboard_after")
+            memory("dashboard_after")
+        finally:
+            for task in running:
+                task.cancel()
+            await asyncio.sleep_ms(0)
+            file.close()
+            if nav.streamer is not None:
+                nav.streamer.rcb.close()
+            nav_info_module.ArrowSprites = original_arrow
+            asyncio.get_event_loop().set_exception_handler(None)
+            self.hud.render = original_render
+            self.display.flush = original_flush
+
+
+def run_dashboard():
+    original_open = builtins.open
+    import sys
+
+    original_os = os
+    references = []
+
+    def read_only_open(path, mode="r", *args, **kwargs):
+        if any(c in mode for c in "wax+"):
+            raise OSError("Experimental dashboard forbids filesystem writes")
+        return original_open(path, mode, *args, **kwargs)
+
+    def deny(*args, **kwargs):
+        raise OSError("Experimental dashboard forbids filesystem mutations")
+
+    class ReadOnlyOS:
+        def __getattr__(self, name):
+            if name in ("remove", "unlink", "rename", "mkdir", "rmdir"):
+                return deny
+            return getattr(original_os, name)
+
+    proxy = ReadOnlyOS()
+    original_app = app_module.AppManager
+    try:
+        builtins.open = read_only_open
+        # Native modules are immutable on this build. Redirect Python modules'
+        # references instead, including modules imported by deployed startup.
+        for module in list(sys.modules.values()):
+            if getattr(module, "os", None) is original_os:
+                references.append(module)
+                module.os = proxy
+        sys.modules["os"] = proxy
+        app_module.AppManager = DashboardApp
+        # Executes the deployed startup wiring, sensor and touch initialization.
+        with original_open("main.py") as file:
+            startup = file.read()
+        exec(startup, {"__name__": "__main__"})
+    finally:
+        app_module.AppManager = original_app
+        builtins.open = original_open
+        sys.modules["os"] = original_os
+        for module in references:
+            module.os = original_os
+    print("DASH_DONE: finite test ended; reset to resume normal firmware")
+
+
+run_dashboard()

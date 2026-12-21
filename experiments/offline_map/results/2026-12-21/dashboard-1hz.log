@@ -1,0 +1,5 @@
+HOST dashboard simulation timeout 162.0 local_pack experiments/offline_map/long-1hz.omap
+Traceback (most recent call last):
+  File "<stdin>", line 607, in <module>
+  File "<stdin>", line 591, in run_dashboard
+AttributeError: 'module' object has no attribute 'remove'

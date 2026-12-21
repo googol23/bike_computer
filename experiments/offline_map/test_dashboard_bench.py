@@ -1,0 +1,112 @@
+"""Host checks for the temporary, read-only dashboard harness."""
+
+import argparse
+import ast
+import tempfile
+import types
+import unittest
+from pathlib import Path
+
+import pack
+import sim
+from PIL import Image
+from run_dashboard_bench import build_source
+
+ROOT = Path(__file__).parent
+
+
+def nested_node(parent, name):
+    return next(node for node in parent.body if getattr(node, "name", None) == name)
+
+
+def load_node(node, namespace):
+    exec(
+        compile(ast.Module(body=[node], type_ignores=[]), "<harness-test>", "exec"),
+        namespace,
+    )
+
+
+class DashboardTests(unittest.TestCase):
+    def test_write_guard(self):
+        tree = ast.parse((ROOT / "device_dashboard.py").read_text())
+        run = nested_node(tree, "run_dashboard")
+        namespace = {"original_open": lambda *args, **kwargs: (args, kwargs)}
+        load_node(nested_node(run, "read_only_open"), namespace)
+        guarded = namespace["read_only_open"]
+        self.assertEqual(
+            guarded("/routes/ride.gpx", "rb")[0], ("/routes/ride.gpx", "rb")
+        )
+        for mode in ("w", "wb", "a", "x", "r+", "w+b"):
+            with self.subTest(mode=mode), self.assertRaises(OSError):
+                guarded("/routes/ride.gpx", mode)
+        load_node(nested_node(run, "deny"), namespace)
+        namespace["original_os"] = types.SimpleNamespace(stat=lambda path: path)
+        load_node(nested_node(run, "ReadOnlyOS"), namespace)
+        proxy = namespace["ReadOnlyOS"]()
+        self.assertEqual(proxy.stat("/routes"), "/routes")
+        for name in ("remove", "unlink", "rename", "mkdir", "rmdir"):
+            with self.subTest(name=name), self.assertRaises(OSError):
+                getattr(proxy, name)("/routes/ride.gpx")
+
+    def test_panel_reopen_forces_full_map(self):
+        tree = ast.parse((ROOT / "device_dashboard.py").read_text())
+        cls = nested_node(tree, "DashboardMap")
+        namespace = {}
+        load_node(nested_node(cls, "_mark_all_dirty"), namespace)
+        widget = types.SimpleNamespace(dirty=False, force=False)
+        namespace["_mark_all_dirty"](widget)
+        self.assertTrue(widget.force)
+        self.assertTrue(widget.dirty)
+
+    def test_replay_alignment_and_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gpx = root / "test.gpx"
+            points = [(49.9, 8.65), (49.89, 8.65)]
+            gpx.write_text(
+                "<gpx><trk><trkseg>"
+                + "".join('<trkpt lat="%s" lon="%s"/>' % p for p in points)
+                + "</trkseg></trk></gpx>"
+            )
+            tile = sim.rgb565(Image.new("RGB", (256, 256), "red"))
+            for x, y in sim.needed([points], 16):
+                path = sim.tilepath(root / "tiles", 16, x, y)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(tile)
+            dest = root / "test.omap"
+            pack.build(
+                argparse.Namespace(
+                    route=gpx,
+                    tiles=root / "tiles",
+                    output=dest,
+                    zoom=16,
+                    width=155,
+                    speed=25,
+                    period=200,
+                    anchor=70,
+                    distance=100,
+                )
+            )
+            source, timeout = build_source(ROOT, dest, gpx)
+            compile(source, "<dashboard-harness>", "exec")
+            tree = ast.parse(source)
+            constants = {}
+            for node in tree.body[:3]:
+                constants[node.targets[0].id] = ast.literal_eval(node.value)
+            self.assertEqual(len(constants["REPLAY_POINTS"]), 73)
+            self.assertAlmostEqual(timeout, 104.6)
+            self.assertEqual(constants["REPLAY_POINTS"][0], points[0])
+            # Wrong route must not be used with a superficially valid map pack.
+            gpx.write_text(gpx.read_text().replace("8.65", "8.66"))
+            # Translating the whole route can preserve relative map samples;
+            # alter its direction instead to test the alignment rejection.
+            gpx.write_text(gpx.read_text().replace("49.89", "49.91"))
+            with self.assertRaisesRegex(ValueError, "not aligned"):
+                build_source(ROOT, dest, gpx)
+            dest.write_bytes(dest.read_bytes()[:-1])
+            with self.assertRaisesRegex(ValueError, "Truncated"):
+                build_source(ROOT, dest, gpx)
+
+
+if __name__ == "__main__":
+    unittest.main()

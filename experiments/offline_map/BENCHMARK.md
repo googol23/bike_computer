@@ -7,7 +7,22 @@ and identical backlight and CPU frequency between modes. It does not import
 or replace main.py or app.py. No GNSS, BLE, touch polling or sensors run.
 Reset to resume normal firmware.
 
-## Latest physical-device attempt
+## Full-dashboard coexistence test
+
+See [DASHBOARD_RESULTS.md](results/2026-12-21/DASHBOARD_RESULTS.md) for completed
+~500 m simulations with deployed dashboard startup, map, turn information,
+timer, speed/distance, touch polling, charger and configured sensor task.
+The map is substituted in RAM only; production files are not deployed/changed.
+Recording and filesystem mutations are blocked. The runner is
+`run_dashboard_bench.py`; it requires a matching, verified 25 km/h narrow pack.
+
+**Important:** full-dashboard runs missed map delivery deadlines at both 1 Hz
+and 5 Hz, with ~1.3–1.6 second peak delays despite isolated map success.
+Production integration remains blocked. See the report for metric definitions,
+reproduction, finite test duration and limitations. Physical touch response,
+visual acceptance, active HR, power and SD are not yet validated.
+
+## Isolated physical-device results
 
 See [completed flash results](results/2026-12-21/FLASH_RESULTS.md) and
 [attempt history](results/2026-12-21/RESULTS.md). Verified internal-flash uploads

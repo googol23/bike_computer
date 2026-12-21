@@ -1,6 +1,9 @@
 # Physical-device attempt — 2026-12-21
 
-**Current status: internal-flash upload issue resolved; 1 Hz and 5 Hz rendering benchmarks completed. SD testing is blocked by the empty slot. Production integration is not approved.**
+**Current status: internal-flash upload issue resolved; isolated and full-dashboard 1 Hz/5 Hz simulations completed. Full-dashboard runs expose deadline misses and ~1-second scheduler stalls. SD testing is blocked by the empty slot. Production integration is not approved.**
+
+See [DASHBOARD_RESULTS.md](DASHBOARD_RESULTS.md) for the latest coexistence
+measurements, safety boundaries and unresolved performance issues.
 
 See [FLASH_RESULTS.md](FLASH_RESULTS.md) for completed measurements and upload
 verification logs. The sections below preserve the earlier failed attempts in
