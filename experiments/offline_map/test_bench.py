@@ -46,6 +46,47 @@ class BenchmarkTests(unittest.TestCase):
                     self.assertLess(f,frames)
                     self.assertTrue(5<=x<w-5 and 5<=y<h-5)
 
+    def test_reusable_marker_restore(self):
+        class FrameBuffer:
+            def __init__(self, buffer, w, h, fmt):
+                self.buffer, self.w, self.h = buffer, w, h
+
+            def blit(self, source, x, y):
+                for dy in range(self.h):
+                    for dx in range(self.w):
+                        sx, sy = dx - x, dy - y
+                        if 0 <= sx < source.w and 0 <= sy < source.h:
+                            dst = (dy * self.w + dx) * 2
+                            src = (sy * source.w + sx) * 2
+                            self.buffer[dst : dst + 2] = source.buffer[src : src + 2]
+
+        class Framebuf:
+            RGB565 = 1
+
+        Framebuf.FrameBuffer = FrameBuffer
+
+        class Display:
+            def blit(self, fb, x, y, w, h):
+                self.last = (bytes(fb.buffer), x, y, w, h)
+
+        w, h = 155, 208
+        base = FrameBuffer(bytearray((i % 251 for i in range(w * h * 2))), w, h, 1)
+        display = Display()
+        restore = device.MarkerRestore(display, base, Framebuf)
+        buffer = restore.buffer
+        for x, y in ((5, 5), (20, 40), (149, 202)):
+            restore.restore(x, y)
+            expected = b"".join(
+                base.buffer[((row * w + x - 5) * 2) : ((row * w + x + 6) * 2)]
+                for row in range(y - 5, y + 6)
+            )
+            self.assertEqual(
+                display.last,
+                (expected, device.MAP_X + x - 5, device.MAP_Y + y - 5, 11, 11),
+            )
+            self.assertIs(restore.buffer, buffer)
+            self.assertEqual(len(buffer), 242)
+
     def test_interpolation(self):
         pts = [(49.9,8.65),(49.9,8.65),(49.89,8.65)]
         d = list(pack.replay(pts, 10, 50))

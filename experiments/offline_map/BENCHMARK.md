@@ -7,6 +7,16 @@ and identical backlight and CPU frequency between modes. It does not import
 or replace main.py or app.py. No GNSS, BLE, touch polling or sensors run.
 Reset to resume normal firmware.
 
+## Latest physical-device attempt
+
+See [2026-12-21 results](results/2026-12-21/RESULTS.md) and retained raw logs.
+The ESP32-S3 was reachable and display/RAM initialization ran, but SD
+initialization failed (`no SD card`). Internal-flash fallback transfers also
+failed; a subsequent write reported a brownout. Testing stopped without
+completed 1 Hz / 5 Hz mode comparisons. Stabilize power and storage before
+retrying; no production integration is approved. Experimental scratch-buffer
+restoration and refresh counters are host-tested only.
+
 ## Design
 
 For this first hardware study, trade SD storage for low CPU and heap usage.
@@ -48,7 +58,9 @@ run the preparation command in README.md first. Default replay is 25 km/h,
 1 Hz, 500 m (about 72 seconds per mode). Use --distance 0 for the complete
 single-segment track, --width 310 to test the wider map, or --period 200 to
 test 5 Hz. Repack separately for each zoom. Files are read-only on the device.
-Only synthetic host fixtures have been tested here; the real board is pending.
+Host pack generation also succeeded with existing local map tiles and a saved
+GPX during the physical-device attempt linked above; device replay remains
+blocked. Tile provenance and visible alignment still need verification.
 
 ## 2. Run on ESP32 (SD preferred)
 
@@ -100,7 +112,8 @@ samples at the same interval:
 SAMPLE columns: mode, index, SD/file read us, draw us, LCD flush us,
 total active us, LCD pixel-data bytes, sampled GC free bytes.
 
-SUMMARY includes the elapsed time, total and peak times, map loads,
+SUMMARY includes replay `update_hz`, nonempty LCD `lcd_refreshes` and
+`lcd_refresh_hz` (excluding setup), the elapsed time, total and peak times, map loads,
 deadline misses, total transmitted LCD payload, and minimum sampled free
 Python heap. MEM prints GC allocated/free, MicroPython memory details and
 ESP-IDF heap-region snapshots when supported. GC values are sampled, not

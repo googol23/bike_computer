@@ -1,0 +1,15 @@
+CPU_FREQ_HZ 240000000
+MEM before_display free 7970736 allocated 21584
+stack: 1200 out of 15360
+GC: total: 128000, used: 21584, free: 106416, max new split: 7864320
+ No. of 1-blocks: 198, 2-blocks: 39, max blk sz: 117, max free sz: 3822
+IDF_HEAP before_display [(32767, 32031, 31744, 32031), (8388608, 8254352, 7864320, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+MEM after_display free 7972192 allocated 327840
+stack: 1200 out of 15360
+GC: total: 435712, used: 327840, free: 107872, max new split: 7864320
+ No. of 1-blocks: 171, 2-blocks: 42, max blk sz: 19200, max free sz: 3822
+IDF_HEAP after_display [(32767, 32031, 31744, 32031), (8388608, 7934860, 7864320, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+Traceback (most recent call last):
+  File "<stdin>", line 242, in <module>
+  File "<stdin>", line 120, in main
+ValueError: buffer too small

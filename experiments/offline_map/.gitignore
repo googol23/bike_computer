@@ -5,3 +5,4 @@ tiles/
 *.omap
 *.omap.tmp
 benchmark-*.log
+!results/**/*.log
