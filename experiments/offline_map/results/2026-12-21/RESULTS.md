@@ -37,6 +37,15 @@ normal dashboard. Check card presence, seating and wiring with power off before
 another SD attempt. No formatting, SD clock increase or flash-write fallback
 was attempted in this retest.
 
+## Reconnection retest
+
+After the user confirmed device connection, `mpremote connect list` again
+identified `/dev/ttyACM0`, serial `5C38039851`. Another standalone run initialized
+the display but failed at SD CMD0 with `OSError: no SD card`; see
+`reconnect-retest.log`. No files were copied to the device and no rendering
+modes ran. USB connectivity is confirmed; SD availability remains unconfirmed.
+Card presence/seating and wiring require physical inspection before retrying.
+
 ## Observations (actual, not estimates)
 
 - Standalone benchmark initialized the deployed display driver successfully. Before-display GC allocated/free: 21,584 / 7,970,736 bytes. After-display: 327,840 / 7,972,192 bytes. These include expandable GC capacity; they are not independent physical heap regions. See `hardware-initial.log` for stack and IDF region snapshots.
