@@ -147,9 +147,60 @@ A matched .mpy/frozen dependency build may reduce cold import cost without
 forcing imports into all production startups; benchmark compatibility, boot
 latency, RAM and energy before choosing that versus explicit preparation.
 Preloading everything unconditionally has an energy/RAM cost for users who
-never open HR. Live watch connection, notifications, cancellation under real
-HR traffic, and physical acceptance with the complete fixes remain unverified.
+never open HR. The subsequent physical retest below includes a user-confirmed
+watch connection. Notification timing, successful reconnection after leaving
+HR, cancellation timing under real HR traffic, and final acceptance remain
+unverified.
 CPU runtime counters are unavailable; SD and electrical power remain untested.
+
+## Complete-fix physical touch retest
+
+`complete-fixes-touch-5hz.log`: manual controls enabled, native arrows,
+complete BLE preparation and packed LCD transfers. No scripted panel actions
+or input lock. Preparation took 1,947.614 ms with BLE inactive at completion.
+11 accepted physical target taps had 11 next-nonempty LCD flushes, with no
+pending/coalesced tap or ignored tap reported. As before, these timings start
+at app tap acceptance, not finger contact; missed contacts cannot be counted.
+
+| Physical action   | Count | Accepted-tap-to-next-flush latency           |
+| ----------------- | ----: | -------------------------------------------- |
+| HR open           |     4 | 109.306–124.155 ms                           |
+| HR to Dashboard   |     3 | 123.382–210.585 ms                           |
+| Ride open         |     1 | 178.866 ms                                   |
+| Ride to Dashboard |     1 | 171.926 ms                                   |
+| Brightness        |     1 | 149.168 ms                                   |
+| Sleep request     |     1 | 22.140 ms (not sleep/wake completion timing) |
+
+The Sleep tap was unplanned despite the test instructions; account for this
+power-management interaction rather than treating the run as a fully matched
+repeat. Simulation is protected from deep sleep by the existing power manager,
+but screen standby/wake timing was not instrumented. No reboot appeared in the
+continuous log. Timer pause/resume and HR Connect/Rescan were not tapped in this
+pass. No scripted panel events occurred.
+
+Elapsed 72.688 s, 360 replay samples: 176 visible map deliveries, 179 hidden,
+5 coalesced, 5 visible delivery misses, 2 replay scheduling overruns, zero
+uncaught task errors. Peak heartbeat delay 382.234 ms, map-delivery latency
+458.465 ms, LCD flush 132.743 ms. No multi-second event-loop stall appeared
+in this run, but 200 ms deadline acceptance still fails. Changed brightness
+and panel visibility preclude an equal-workload power/throughput comparison.
+The finite test ended normally; production files and ride writes were blocked.
+
+### User-confirmed connection and reconnect observation
+
+After this run the user reported that HR connected to the broadcasting watch,
+then after returning to Dashboard and reopening HR the connection was gone and
+the application was trying to connect again. Record initial watch connection
+as **user confirmed**, not independently instrumented handshake/BPM evidence.
+The connection loss on leaving HR is the existing intentional policy:
+HeartRateWidget.close -> client.stop -> cancellation/disconnect -> aioble.stop.
+Opening HR calls client.start, resets status to Searching and begins a fresh
+connection session. This policy predates the map/HR performance experiments;
+the fixes deliberately preserve it. Brief reconnecting is expected. Whether
+this attempt subsequently succeeded or remained stuck is not established by
+the user observation or current phase logs. Keeping a connection while the map
+is visible would be a separate policy change with radio-power/task contention
+tradeoffs; no such change has been made.
 
 ## Validation and reproduction
 
