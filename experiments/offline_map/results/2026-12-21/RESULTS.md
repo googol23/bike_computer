@@ -46,6 +46,28 @@ the display but failed at SD CMD0 with `OSError: no SD card`; see
 modes ran. USB connectivity is confirmed; SD availability remains unconfirmed.
 Card presence/seating and wiring require physical inspection before retrying.
 
+## Authorized internal-flash fallback after SD absence confirmed
+
+The user confirmed that the SD slot is empty and authorized the internal-flash
+fallback. SD errors are therefore expected; SD latency remains out of scope
+until a card is installed.
+
+Under the reported external supply, a 19-byte write/read/delete probe at
+`/_offline_bench_probe.tmp` succeeded with exact readback
+`b'offline-bench-probe'`. Free flash before transfer was 3,166 blocks of
+4,096 bytes (12,967,936 bytes), sufficient for the small pack.
+
+`mpremote fs cp` of the 129,656-byte 1 Hz pack to
+`/_offline_bench.omap` reached a reported 54% before the host's 30-second
+command limit killed the command. A subsequent read-only stat succeeded and
+reported 70,912 bytes. This is a partial pack, not a valid benchmark input.
+No explicit brownout or device-side write error appeared in this attempt;
+the timeout alone does not distinguish slow transfer from a stalled write.
+No additional writes or rendering runs followed. A longer bounded transfer
+may be appropriate with user approval; do not treat this attempt as evidence
+of measured flash-read or rendering performance. The 5 Hz pack was not copied.
+Production files and saved rides were not written.
+
 ## Observations (actual, not estimates)
 
 - Standalone benchmark initialized the deployed display driver successfully. Before-display GC allocated/free: 21,584 / 7,970,736 bytes. After-display: 327,840 / 7,972,192 bytes. These include expandable GC capacity; they are not independent physical heap regions. See `hardware-initial.log` for stack and IDF region snapshots.
