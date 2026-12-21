@@ -96,6 +96,10 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(len(constants["REPLAY_POINTS"]), 73)
             self.assertAlmostEqual(timeout, 104.6)
             self.assertEqual(constants["REPLAY_POINTS"][0], points[0])
+            self.assertFalse(ast.literal_eval(tree.body[3].value))
+            interactive, _ = build_source(ROOT, dest, gpx, interactive=True)
+            compile(interactive, "<interactive-dashboard>", "exec")
+            self.assertTrue(ast.literal_eval(ast.parse(interactive).body[3].value))
             # Wrong route must not be used with a superficially valid map pack.
             gpx.write_text(gpx.read_text().replace("8.65", "8.66"))
             # Translating the whole route can preserve relative map samples;

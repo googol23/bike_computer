@@ -107,10 +107,10 @@ class DashboardApp(app_module.AppManager):
                 self.coalesced += 1
             self.pending = (i, due)
             # Exercise occlusion/reopen through the actual panel selector.
-            if i == len(REPLAY_POINTS) // 3:
+            if not INTERACTIVE and i == len(REPLAY_POINTS) // 3:
                 self._select_panel("ROUTE_RECORDER")
                 print("PANEL_TEST Ride")
-            if i == len(REPLAY_POINTS) // 3 + 2:
+            if not INTERACTIVE and i == len(REPLAY_POINTS) // 3 + 2:
                 self._select_panel("NAVIGATION")
                 print("PANEL_TEST Dashboard")
             t = time.ticks_us()
@@ -125,6 +125,28 @@ class DashboardApp(app_module.AppManager):
                 await asyncio.sleep_ms((wait + 999) // 1000)
         self._set_gps_status("Sim finished")
         self.finished.set()
+
+    def _tap(self, point):
+        target = self.hud.touch_target(point)
+        if target is not None:
+            if self.tap_pending is not None:
+                self.tap_coalesced += 1
+            self.tap_count += 1
+            self.tap_pending = (time.ticks_us(), getattr(target, "name", "unknown"))
+        super()._tap(point)
+        print(
+            "DASH_TAP",
+            "point",
+            point,
+            "target",
+            getattr(target, "name", None),
+            "navigation_visible",
+            self.hud.widgets["NAVIGATION"].visible,
+            "brightness",
+            settings.BACKLIGHT_PRESETS[self._brightness_index],
+            "timer_paused",
+            self.timer.is_paused(),
+        )
 
     def _open_routes(self):
         print("FIXED_ROUTE_TEST: route switching disabled; pack is route-specific")
@@ -166,6 +188,9 @@ class DashboardApp(app_module.AppManager):
         self.delivery_misses = self.replay_late = self.coalesced = self.errors = 0
         self.deliveries = self.hidden_deliveries = self.max_delivery_us = 0
         self.pending = None
+        self.tap_pending = None
+        self.tap_count = self.tap_deliveries = self.tap_coalesced = 0
+        self.max_tap_us = 0
         self.arrow_decodes = self.arrow_decode_us = self.max_arrow_decode_us = 0
         self.last_ui_draw_us = 0
         self.low_free = gc.mem_free()
@@ -219,6 +244,13 @@ class DashboardApp(app_module.AppManager):
             if self.display.last_flush_bytes:
                 self.flushes += 1
                 self.pixel_bytes += self.display.last_flush_bytes
+                if self.tap_pending is not None:
+                    accepted, target = self.tap_pending
+                    latency = time.ticks_diff(end, accepted)
+                    self.tap_deliveries += 1
+                    self.max_tap_us = max(self.max_tap_us, latency)
+                    print("DASH_TAP_TO_LCD", "target", target, "latency_us", latency)
+                    self.tap_pending = None
             if self.pending is not None:
                 index, due = self.pending
                 visible = nav.visible and not (
@@ -264,6 +296,8 @@ class DashboardApp(app_module.AppManager):
             self.map.period,
             "samples",
             self.map.count,
+            "interactive",
+            INTERACTIVE,
             "recording",
             False,
             "storage",
@@ -343,6 +377,16 @@ class DashboardApp(app_module.AppManager):
                 self.low_free,
                 "task_errors",
                 self.errors,
+                "accepted_taps",
+                self.tap_count,
+                "tap_deliveries",
+                self.tap_deliveries,
+                "tap_coalesced",
+                self.tap_coalesced,
+                "tap_pending",
+                self.tap_pending is not None,
+                "max_tap_to_next_lcd_us",
+                self.max_tap_us,
                 "arrow_decodes",
                 self.arrow_decodes,
                 "arrow_decode_us",

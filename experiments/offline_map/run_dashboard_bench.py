@@ -12,7 +12,7 @@ from pack import replay
 from sim import project, route
 
 
-def build_source(directory, pack_path, route_path):
+def build_source(directory, pack_path, route_path, interactive=False):
     with pack_path.open("rb") as file:
         header = struct.unpack("<4sHHHHIIII", file.read(28))
     magic, version, w, h, zoom, period, frames, count, anchor = header
@@ -57,6 +57,7 @@ def build_source(directory, pack_path, route_path):
     source = '__name__ = "offline_dashboard"\n'
     source += "EXPECTED_HEADER = " + repr(header) + "\n"
     source += "REPLAY_POINTS = " + repr(points) + "\n"
+    source += "INTERACTIVE = " + repr(interactive) + "\n"
     source += (directory / "device_bench.py").read_text() + "\n"
     source += (directory / "device_dashboard.py").read_text() + "\n"
     return source, count * period / 1000 + 90
@@ -72,12 +73,18 @@ def main():
         help="Already verified pack generated at 25 km/h from the fixed route",
     )
     parser.add_argument("--log", type=Path, required=True)
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Disable automatic panel switching for physical tap tests",
+    )
     args = parser.parse_args()
     directory = Path(__file__).resolve().parent
     source, timeout = build_source(
         directory,
         args.pack,
         directory / "../../routes/samples/arheilgen_to_ludwigsturm.gpx",
+        interactive=args.interactive,
     )
     compile(source, "<dashboard-harness>", "exec")
     with tempfile.NamedTemporaryFile(mode="w", suffix=".py") as file:

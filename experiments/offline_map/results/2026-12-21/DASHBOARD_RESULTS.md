@@ -160,6 +160,54 @@ not override the measured deadline misses or clear production integration.
 The finite test ended normally and the display remains static until reset or
 a new run. No firmware or ride writes were performed by the harness.
 
+## Interactive touchscreen run
+
+`dashboard-5hz-touch.log`: finite 5 Hz run with `--interactive`, automatic
+panel switching disabled. The user physically operated the screen. The harness
+logs accepted target taps and state after each handler, then measures through
+the next nonempty LCD flush. This is **accepted-tap-to-next-flush latency**,
+not finger-contact-to-photon timing: it omits polling/debounce/queue delay before
+acceptance, and does not prove a specific feedback pixel reached the panel.
+Ignored or missed physical contacts cannot be counted without an independent
+input reference. Nine accepted taps had nine subsequent flushes, with no tap
+coalescing or pending tap at completion.
+
+| Target/action                  | Accepted taps | Tap-to-next-flush latency             |
+| ------------------------------ | ------------: | ------------------------------------- |
+| HR toggle                      |             1 | 143.617 ms                            |
+| Ride open                      |             2 | 293.026, 194.686 ms                   |
+| Dashboard return (Ride toggle) |             2 | **1,260.495, 1,268.796 ms**           |
+| Brightness                     |             4 | 208.581, 190.649, 191.913, 176.453 ms |
+
+Logs confirm brightness 65 -> 100 -> 30 -> 65 -> 100. No timer-target tap was
+logged; timer pause/resume is still untested. HR panel opening is exercised,
+but there is no evidence here of a successful watch connection or received HR
+measurements. The 2,172.476 ms heartbeat maximum appeared after HR selection;
+causality within BLE/panel/other work has not been isolated.
+
+Elapsed 80.068 s, 360 replay samples: 116 visible deliveries, 237 hidden,
+7 coalesced, 4 visible delivery misses, 7 replay scheduling overruns, and zero
+uncaught task errors. Worst map-delivery latency 1,341.175 ms; peak LCD flush
+144.999 ms; 10,802,160 whole-UI pixel bytes. Only five anchors were loaded
+because the map was hidden for much of the run. These figures are not a fair
+map-performance comparison to runs with the map visible throughout. Brightness
+changes also invalidate any equal-brightness power comparison (none measured).
+GC allocated snapshots were 556,448 -> 610,368 bytes, including newly opened
+panels; this is not evidence by itself of a leak.
+
+BQ25185 emitted transitions to `unstable` during the run, including near
+brightness changes. No brownout or uncaught task error was logged; charger
+status is not a rail-voltage/current measurement and does not establish a
+power fault or a causal link to brightness. Preserve this observation for a
+separate hardware investigation if it recurs.
+
+No production files were deployed and ride writes remained blocked. The finite
+test ended normally. User feedback about perceived touch response is pending;
+return-to-dashboard latency is a measured unresolved responsiveness issue.
+To reproduce, append `--interactive` to the runner command above and use a new
+log filename. Plan panel/brightness taps while the simulation is running; avoid
+Sleep. Recording and route switching remain disabled.
+
 ## Retained earlier continuation artifacts
 
 `restore-reference-5hz.log` versus `restore-scratch-5hz.log`: paired isolated
