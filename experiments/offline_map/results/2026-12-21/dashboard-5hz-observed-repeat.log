@@ -1,0 +1,60 @@
+HOST dashboard simulation timeout 162.0 local_pack experiments/offline_map/long-5hz.omap
+Boot: display ms 1011
+Boot: imports ms 1151
+New route for:  routes/arheilgen_to_ludwigsturm.gpx
+RouteCacheBinary(
+  n=180,
+  distance_m=8066,
+  ascent_m=135,
+  start=(49.90108, 8.657573),
+  end=(49.84301, 8.660837),
+  elevation=129..242,
+  bounds=(49.842648, 8.651359)..(49.901448, 8.670823)
+)
+MEM dashboard_before free 7780880 allocated 555440
+stack: 2880 out of 15360
+GC: total: 1127360, used: 555440, free: 571920, max new split: 7208960
+ No. of 1-blocks: 2833, 2-blocks: 313, max blk sz: 19200, max free sz: 28925
+IDF_HEAP dashboard_before [(32767, 32031, 31744, 32031), (8388608, 7213956, 7208960, 7213956), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200116, 196608, 191912)]
+TASKS dashboard_before runtime stats unavailable
+DASH_START period_ms 200 samples 360 recording False storage internal_flash sensor_count 1 touch True
+Boot: dashboard ms 3828
+DASH_ARROW_DECODE sample 0 duration_us 140137
+DASH_LATE 0 latency_us 1303203 ui_draw_us 1135407 flush_us 110498 map_frame 0
+DASH_ARROW_DECODE sample 2 duration_us 140129
+DASH_LATE 2 latency_us 1099223 ui_draw_us 994747 flush_us 100312 map_frame 0
+BQ25185 ms=6837447 state=idle_or_full STAT1=1 STAT2=1
+DASH_SAMPLE 17 gc_free 7342848 ui_flushes 18 pixel_bytes 1086818 max_flush_us 113435 max_loop_lag_us 1231479 delivery_misses 2 map_visible True
+DASH_SAMPLE 42 gc_free 7714960 ui_flushes 49 pixel_bytes 2157014 max_flush_us 113435 max_loop_lag_us 1231479 delivery_misses 2 map_visible True
+DASH_SAMPLE 67 gc_free 7452112 ui_flushes 79 pixel_bytes 3318110 max_flush_us 113435 max_loop_lag_us 1231479 delivery_misses 2 map_visible True
+DASH_SAMPLE 92 gc_free 7288992 ui_flushes 107 pixel_bytes 4363882 max_flush_us 113435 max_loop_lag_us 1231479 delivery_misses 2 map_visible True
+DASH_ARROW_DECODE sample 114 duration_us 138447
+DASH_LATE 114 latency_us 1168846 ui_draw_us 992735 flush_us 99894 map_frame 2
+DASH_SAMPLE 114 gc_free 7504032 ui_flushes 132 pixel_bytes 5449562 max_flush_us 113435 max_loop_lag_us 1231479 delivery_misses 3 map_visible True
+PANEL_TEST Ride
+PANEL_TEST Dashboard
+DASH_ARROW_DECODE sample 122 duration_us 140247
+DASH_LATE 122 latency_us 1146094 ui_draw_us 1005101 flush_us 128854 map_frame 2
+DASH_SAMPLE 136 gc_free 7257888 ui_flushes 155 pixel_bytes 6496636 max_flush_us 128854 max_loop_lag_us 1231479 delivery_misses 4 map_visible True
+DASH_SAMPLE 162 gc_free 7625184 ui_flushes 186 pixel_bytes 7628752 max_flush_us 128854 max_loop_lag_us 1231479 delivery_misses 4 map_visible True
+DASH_SAMPLE 187 gc_free 7364352 ui_flushes 217 pixel_bytes 8636156 max_flush_us 128854 max_loop_lag_us 1231479 delivery_misses 4 map_visible True
+DASH_SAMPLE 212 gc_free 7737568 ui_flushes 246 pixel_bytes 9733826 max_flush_us 128854 max_loop_lag_us 1231479 delivery_misses 4 map_visible True
+DASH_ARROW_DECODE sample 227 duration_us 138452
+DASH_LATE 227 latency_us 1127432 ui_draw_us 993671 flush_us 102349 map_frame 4
+DASH_ARROW_DECODE sample 233 duration_us 153757
+DASH_LATE 233 latency_us 1110528 ui_draw_us 1004177 flush_us 101219 map_frame 4
+DASH_SAMPLE 233 gc_free 7407536 ui_flushes 269 pixel_bytes 10690832 max_flush_us 128854 max_loop_lag_us 1231479 delivery_misses 6 map_visible True
+DASH_LATE 250 latency_us 290356 ui_draw_us 66368 flush_us 197023 map_frame 5
+DASH_SAMPLE 259 gc_free 7690032 ui_flushes 299 pixel_bytes 11688710 max_flush_us 197023 max_loop_lag_us 1231479 delivery_misses 7 map_visible True
+DASH_SAMPLE 284 gc_free 7526688 ui_flushes 329 pixel_bytes 12719894 max_flush_us 197023 max_loop_lag_us 1231479 delivery_misses 7 map_visible True
+DASH_SAMPLE 309 gc_free 7272304 ui_flushes 359 pixel_bytes 13729874 max_flush_us 197023 max_loop_lag_us 1231479 delivery_misses 7 map_visible True
+DASH_SAMPLE 334 gc_free 7654368 ui_flushes 389 pixel_bytes 14677818 max_flush_us 197023 max_loop_lag_us 1231479 delivery_misses 7 map_visible True
+DASH_SAMPLE 359 gc_free 7402448 ui_flushes 418 pixel_bytes 15677836 max_flush_us 197023 max_loop_lag_us 1231479 delivery_misses 7 map_visible True
+DASH_SUMMARY elapsed_us 77427899 samples 360 ui_flushes 419 pixel_bytes 15688216 ui_draw_us 8855979 flush_us 13937925 max_flush_us 197023 map_loads 8 map_read_us 429439 max_map_read_us 56784 map_draw_us 598384 max_fix_us 75488 max_loop_lag_us 1231479 map_deliveries 352 hidden_deliveries 2 max_delivery_us 1303203 delivery_misses 7 replay_late 6 coalesced 6 min_sampled_gc_free 7209936 task_errors 0 arrow_decodes 6 arrow_decode_us 851169 max_arrow_decode_us 153757
+TASKS dashboard_after runtime stats unavailable
+MEM dashboard_after free 7749888 allocated 586432
+stack: 2880 out of 15360
+GC: total: 1127360, used: 586432, free: 540928, max new split: 7208960
+ No. of 1-blocks: 3057, 2-blocks: 444, max blk sz: 19200, max free sz: 6621
+IDF_HEAP dashboard_after [(32767, 32031, 31744, 32031), (8388608, 7213956, 7208960, 7213956), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200116, 196608, 191912)]
+DASH_DONE: finite test ended; reset to resume normal firmware

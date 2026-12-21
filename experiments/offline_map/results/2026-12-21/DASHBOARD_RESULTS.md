@@ -62,29 +62,29 @@ No electrical power/battery-life measurement was performed.
 
 ## Actual measurements
 
-| Metric | Dashboard 1 Hz | Dashboard 5 Hz | Profiled repeat 5 Hz |
-| --- | ---: | ---: | ---: |
-| Elapsed from scheduling through finish | 72.579 s | 77.551 s | 77.438 s |
-| Replay samples | 72 | 360 | 360 |
-| Visible map deliveries | 70 | 352 | 352 |
-| Hidden deliveries (Ride panel) | 2 | 2 | 2 |
-| Coalesced samples | 0 | 6 | 6 |
-| Visible delivery misses | 7 | 7 | 8 |
-| Replay scheduling overruns | 0 | 6 | 6 |
-| Worst map-delivery latency | 1,565.351 ms | 1,351.183 ms | 1,303.202 ms |
-| Worst heartbeat scheduling delay | 1,226.907 ms | 1,267.501 ms | 1,231.475 ms |
-| Nonempty whole-UI flushes | 144 | 422 | 420 |
-| Whole-UI LCD pixel bytes | 5,490,736 | 15,779,706 | 15,672,542 |
-| Whole-UI draw wall time | 8,547.643 ms | 9,003.335 ms | 8,927.911 ms |
-| Whole-UI flush wall time | 4,770.477 ms | 13,729.164 ms | 14,077.470 ms |
-| Peak whole-UI flush | 129.220 ms | 145.464 ms | 177.015 ms |
-| Map loads, including initial | 8 | 8 | 8 |
-| Total map flash-read wall time | 419.495 ms | 429.411 ms | 429.412 ms |
-| Peak map flash read | 55.490 ms | 56.768 ms | 56.774 ms |
-| Total map draw wall time (excludes reads) | 191.397 ms | 602.568 ms | 597.402 ms |
-| Peak on_gpx callback | 124.012 ms | 75.580 ms | 75.488 ms |
-| Minimum sampled GC free | 6,950,768 B | 7,209,536 B | 7,210,288 B |
-| Uncaught task errors | 0 | 0 | 0 |
+| Metric                                    | Dashboard 1 Hz | Dashboard 5 Hz | Profiled repeat 5 Hz |
+| ----------------------------------------- | -------------: | -------------: | -------------------: |
+| Elapsed from scheduling through finish    |       72.579 s |       77.551 s |             77.438 s |
+| Replay samples                            |             72 |            360 |                  360 |
+| Visible map deliveries                    |             70 |            352 |                  352 |
+| Hidden deliveries (Ride panel)            |              2 |              2 |                    2 |
+| Coalesced samples                         |              0 |              6 |                    6 |
+| Visible delivery misses                   |              7 |              7 |                    8 |
+| Replay scheduling overruns                |              0 |              6 |                    6 |
+| Worst map-delivery latency                |   1,565.351 ms |   1,351.183 ms |         1,303.202 ms |
+| Worst heartbeat scheduling delay          |   1,226.907 ms |   1,267.501 ms |         1,231.475 ms |
+| Nonempty whole-UI flushes                 |            144 |            422 |                  420 |
+| Whole-UI LCD pixel bytes                  |      5,490,736 |     15,779,706 |           15,672,542 |
+| Whole-UI draw wall time                   |   8,547.643 ms |   9,003.335 ms |         8,927.911 ms |
+| Whole-UI flush wall time                  |   4,770.477 ms |  13,729.164 ms |        14,077.470 ms |
+| Peak whole-UI flush                       |     129.220 ms |     145.464 ms |           177.015 ms |
+| Map loads, including initial              |              8 |              8 |                    8 |
+| Total map flash-read wall time            |     419.495 ms |     429.411 ms |           429.412 ms |
+| Peak map flash read                       |      55.490 ms |      56.768 ms |            56.774 ms |
+| Total map draw wall time (excludes reads) |     191.397 ms |     602.568 ms |           597.402 ms |
+| Peak on_gpx callback                      |     124.012 ms |      75.580 ms |            75.488 ms |
+| Minimum sampled GC free                   |    6,950,768 B |    7,209,536 B |          7,210,288 B |
+| Uncaught task errors                      |              0 |              0 |                    0 |
 
 The 1 Hz run used the original task-launching arrangement; the final harness
 explicitly owns/cancels every task before releasing write guards. Profiled
@@ -143,6 +143,19 @@ firmware file on the device. Log paths must be new (exclusive creation).
 Pack format v1 does not store global anchor origins/route identity: use only
 the specified GPX and freshly verified matching pack, not a translated route
 that happens to have the same relative pixels. No internet is used.
+
+## Repeat requested for user observation
+
+`dashboard-5hz-observed-repeat.log` records a further complete run of the same
+profiled harness after the user requested another opportunity to watch it.
+Elapsed 77.428 s, 360 samples, 352 visible map deliveries, 2 hidden deliveries,
+6 coalesced updates, 7 delivery misses, 6 replay scheduling overruns, zero
+uncaught task errors. Peak delivery latency 1,303.203 ms, heartbeat delay
+1,231.479 ms, whole-UI flush 197.023 ms, map flash read 56.784 ms. Both automatic
+panel transitions ran. Visual/touch acceptance is awaiting user feedback;
+requesting a viewing run is not evidence that the appearance was accepted.
+The finite test ended normally and the display remains static until reset or
+a new run. No firmware or ride writes were performed by the harness.
 
 ## Retained earlier continuation artifacts
 
