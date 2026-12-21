@@ -9,13 +9,26 @@ Reset to resume normal firmware.
 
 ## Latest physical-device attempt
 
-See [2026-12-21 results](results/2026-12-21/RESULTS.md) and retained raw logs.
-The ESP32-S3 was reachable and display/RAM initialization ran, but SD
-initialization failed (`no SD card`). Internal-flash fallback transfers also
-failed; a subsequent write reported a brownout. Testing stopped without
-completed 1 Hz / 5 Hz mode comparisons. Stabilize power and storage before
-retrying; no production integration is approved. Experimental scratch-buffer
-restoration and refresh counters are host-tested only.
+See [completed flash results](results/2026-12-21/FLASH_RESULTS.md) and
+[attempt history](results/2026-12-21/RESULTS.md). Verified internal-flash uploads
+and idle/full/cached runs completed at 1 Hz and 5 Hz with zero missed deadlines
+in short ~100 m tests. The SD slot is empty; these are not SD measurements.
+Runtime CPU statistics are unavailable. No power or visual acceptance claim
+is made, and no production integration is approved.
+
+For the installed mpremote 0.4 host package, the experimental uploader avoids
+256-byte escaped-literal copy overhead and verifies every uploaded byte:
+
+```sh
+# From experiments/offline_map; allow at least 120 seconds on the host.
+python3 upload_bench.py bench-1hz.omap --device /dev/ttyACM0
+```
+
+This only targets `/_offline_bench.omap`, stages under `.upload`, and caps input
+at 512 KiB. Failed verification does not replace the previous destination.
+Use the existing flash fallback below with PACK_PATH set locally to
+`/_offline_bench.omap`; keep upload and benchmark time budgets separate.
+Run `python -m unittest -v test_bench test_upload_bench` for host validation.
 
 ## Design
 
@@ -59,8 +72,8 @@ run the preparation command in README.md first. Default replay is 25 km/h,
 single-segment track, --width 310 to test the wider map, or --period 200 to
 test 5 Hz. Repack separately for each zoom. Files are read-only on the device.
 Host pack generation also succeeded with existing local map tiles and a saved
-GPX during the physical-device attempt linked above; device replay remains
-blocked. Tile provenance and visible alignment still need verification.
+GPX during the physical-device attempts linked above; short internal-flash
+replays completed. Tile provenance and visible alignment still need verification.
 
 ## 2. Run on ESP32 (SD preferred)
 

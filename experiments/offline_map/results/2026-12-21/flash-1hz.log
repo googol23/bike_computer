@@ -1,0 +1,66 @@
+CPU_FREQ_HZ 240000000
+MEM before_display free 7969904 allocated 22416
+stack: 1200 out of 15360
+GC: total: 128000, used: 22416, free: 105584, max new split: 7864320
+ No. of 1-blocks: 210, 2-blocks: 42, max blk sz: 123, max free sz: 3766
+IDF_HEAP before_display [(32767, 32031, 31744, 32031), (8388608, 8254352, 7864320, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+MEM after_display free 7971360 allocated 328672
+stack: 1200 out of 15360
+GC: total: 435712, used: 328672, free: 107040, max new split: 7864320
+ No. of 1-blocks: 183, 2-blocks: 45, max blk sz: 19200, max free sz: 3766
+IDF_HEAP after_display [(32767, 32031, 31744, 32031), (8388608, 7934860, 7864320, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+PACK 155 208 zoom 16 period_ms 1000 frames 2 samples 15 anchor_m 70 map_buffer_bytes 64512 sample_bytes 120 sd False sd_baud 1320000 brightness 65
+MEM after_map_buffers free 7948368 allocated 394160
+stack: 1200 out of 15360
+GC: total: 871424, used: 394160, free: 477264, max new split: 7471104
+ No. of 1-blocks: 191, 2-blocks: 50, max blk sz: 19200, max free sz: 23200
+IDF_HEAP after_map_buffers [(32767, 32031, 31744, 32031), (8388608, 7484296, 7471104, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+MEM before_idle free 7948288 allocated 394240
+stack: 1200 out of 15360
+GC: total: 871424, used: 394240, free: 477184, max new split: 7471104
+ No. of 1-blocks: 194, 2-blocks: 51, max blk sz: 19200, max free sz: 23200
+IDF_HEAP before_idle [(32767, 32031, 31744, 32031), (8388608, 7484296, 7471104, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+TASKS before_idle runtime stats unavailable
+START idle
+SAMPLE idle 0 0 0 0 15 0 7947936
+SAMPLE idle 10 0 0 0 6 0 7947936
+TASKS after_idle runtime stats unavailable
+SUMMARY idle samples 15 elapsed_us 14999911 active_us 99 active_pct_wall_proxy 0.0006600039 map_loads 0 read_us 0 draw_us 0 flush_us 0 spi_pixel_bytes 0 max_active_us 15 max_read_us 0 max_draw_us 0 max_flush_us 0 deadline_misses 0 min_sampled_gc_free 7947936 update_hz 1.000006 lcd_refreshes 0 lcd_refresh_hz 0.0
+MEM after_idle free 7948272 allocated 394256
+stack: 1200 out of 15360
+GC: total: 871424, used: 394256, free: 477168, max new split: 7471104
+ No. of 1-blocks: 197, 2-blocks: 50, max blk sz: 19200, max free sz: 23200
+IDF_HEAP after_idle [(32767, 32031, 31744, 32031), (8388608, 7484296, 7471104, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+MEM before_full free 7948240 allocated 394288
+stack: 1200 out of 15360
+GC: total: 871424, used: 394288, free: 477136, max new split: 7471104
+ No. of 1-blocks: 197, 2-blocks: 51, max blk sz: 19200, max free sz: 23200
+IDF_HEAP before_full [(32767, 32031, 31744, 32031), (8388608, 7484296, 7471104, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+TASKS before_full runtime stats unavailable
+START full
+SAMPLE full 0 0 9348 60536 70009 64480 7944272
+SAMPLE full 10 48550 9431 61505 119615 64480 7908112
+TASKS after_full runtime stats unavailable
+SUMMARY full samples 15 elapsed_us 14999890 active_us 1133409 active_pct_wall_proxy 7.556115 map_loads 1 read_us 48550 draw_us 140948 flush_us 941995 spi_pixel_bytes 967200 max_active_us 119615 max_read_us 48550 max_draw_us 9672 max_flush_us 83821 deadline_misses 0 min_sampled_gc_free 7893648 update_hz 1.0000074 lcd_refreshes 15 lcd_refresh_hz 1.0000074
+MEM after_full free 7948272 allocated 394256
+stack: 1200 out of 15360
+GC: total: 871424, used: 394256, free: 477168, max new split: 7471104
+ No. of 1-blocks: 197, 2-blocks: 50, max blk sz: 19200, max free sz: 23200
+IDF_HEAP after_full [(32767, 32031, 31744, 32031), (8388608, 7484296, 7471104, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+MEM before_cached free 7948240 allocated 394288
+stack: 1200 out of 15360
+GC: total: 871424, used: 394288, free: 477136, max new split: 7471104
+ No. of 1-blocks: 197, 2-blocks: 51, max blk sz: 19200, max free sz: 23200
+IDF_HEAP before_cached [(32767, 32031, 31744, 32031), (8388608, 7484296, 7471104, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+TASKS before_cached runtime stats unavailable
+START cached
+SAMPLE cached 0 0 12 86 218 0 7947856
+SAMPLE cached 10 48482 9380 60691 118663 64480 7939840
+TASKS after_cached runtime stats unavailable
+SUMMARY cached samples 15 elapsed_us 14999896 active_us 170542 active_pct_wall_proxy 1.1369546 map_loads 1 read_us 48482 draw_us 17173 flush_us 103433 spi_pixel_bytes 69126 max_active_us 118663 max_read_us 48482 max_draw_us 9380 max_flush_us 60691 deadline_misses 0 min_sampled_gc_free 7937952 update_hz 1.0000069 lcd_refreshes 14 lcd_refresh_hz 0.93333984
+MEM after_cached free 7948272 allocated 394256
+stack: 1200 out of 15360
+GC: total: 871424, used: 394256, free: 477168, max new split: 7471104
+ No. of 1-blocks: 197, 2-blocks: 50, max blk sz: 19200, max free sz: 23200
+IDF_HEAP after_cached [(32767, 32031, 31744, 32031), (8388608, 7484296, 7471104, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+DONE - reset device to return to production firmware

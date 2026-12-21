@@ -1,6 +1,10 @@
 # Physical-device attempt — 2026-12-21
 
-**Status: blocked; no completed rendering benchmark. Production integration is not approved.**
+**Current status: internal-flash upload issue resolved; 1 Hz and 5 Hz rendering benchmarks completed. SD testing is blocked by the empty slot. Production integration is not approved.**
+
+See [FLASH_RESULTS.md](FLASH_RESULTS.md) for completed measurements and upload
+verification logs. The sections below preserve the earlier failed attempts in
+chronological context; their unavailable-measurement table is historical.
 
 Started from clean `5ed7240` on master. Physical USB device `/dev/ttyACM0`, serial `5C38039851`, reported MicroPython 1.28.0, `ESP32_GENERIC_S3-SPIRAM_OCT`, Generic ESP32S3 with Octal-SPIRAM. CPU frequency measured: 240 MHz. Benchmark backlight setting: 65. No network services or downloads were used.
 
