@@ -2,7 +2,7 @@
 """Independent offline GPX / OSM RGB565 map experiment."""
 import argparse, math, json, struct, xml.etree.ElementTree as ET
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageDraw, ImageFont
 T=256
 BG=(231,235,224)
 def project(lat,lon,z):
@@ -66,7 +66,13 @@ def prepare(args):
         print(z,len(keys[z]),'tiles')
     root.mkdir(exist_ok=True,parents=True);(root/'manifest.json').write_text(json.dumps({'zooms':zooms,'source':str(args.osm),'format':'RGB565 little endian','attribution':'© OpenStreetMap contributors'},indent=2))
 def simulate(args):
-    import tkinter as tk
+    try:
+        import tkinter as tk
+        from PIL import ImageTk
+    except ModuleNotFoundError as exc:
+        if exc.name != 'tkinter':
+            raise
+        raise SystemExit('The simulator GUI requires Tkinter. On Debian/Ubuntu install python3-tk (matching your Python version). Map preparation does not require Tkinter.') from exc
     from functools import lru_cache
     segs=route(args.route); pts=[p for s in segs for p in s]; root=Path(args.tiles); z=args.zoom; playing=False; full=False
     @lru_cache(maxsize=8)
