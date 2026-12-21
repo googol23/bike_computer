@@ -2,8 +2,12 @@
 
 **Current status: internal-flash upload issue resolved; isolated and full-dashboard 1 Hz/5 Hz simulations completed. Full-dashboard runs expose deadline misses and ~1-second scheduler stalls. SD testing is blocked by the empty slot. Production integration is not approved.**
 
-See [DASHBOARD_RESULTS.md](DASHBOARD_RESULTS.md) for the latest coexistence
-measurements, safety boundaries and unresolved performance issues.
+See [ARROW_RESULTS.md](ARROW_RESULTS.md) for the latest confirmed bottleneck
+and experimental improvement: native arrow copying + bounded cache reduced
+peak 5 Hz delivery to ~0.49 s, but deadlines still fail. Optimized physical
+touch acceptance is pending. Automatic panel switching is now opt-in.
+See [DASHBOARD_RESULTS.md](DASHBOARD_RESULTS.md) for earlier coexistence
+measurements and failed physical touch acceptance.
 
 See [FLASH_RESULTS.md](FLASH_RESULTS.md) for completed measurements and upload
 verification logs. The sections below preserve the earlier failed attempts in

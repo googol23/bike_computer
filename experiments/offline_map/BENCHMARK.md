@@ -16,11 +16,26 @@ The map is substituted in RAM only; production files are not deployed/changed.
 Recording and filesystem mutations are blocked. The runner is
 `run_dashboard_bench.py`; it requires a matching, verified 25 km/h narrow pack.
 
-**Important:** full-dashboard runs missed map delivery deadlines at both 1 Hz
-and 5 Hz, with ~1.3–1.6 second peak delays despite isolated map success.
-Production integration remains blocked. See the report for metric definitions,
-reproduction, finite test duration and limitations. Physical touch response,
-visual acceptance, active HR, power and SD are not yet validated.
+**Important:** original full-dashboard runs missed map delivery deadlines at
+both 1 Hz and 5 Hz; the user confirmed significantly delayed physical touch.
+See [ARROW_RESULTS.md](results/2026-12-21/ARROW_RESULTS.md): profiling confirmed
+~830 ms turn-arrow copying even without the map. Experimental `--fast-arrows`
+(native copy + bounded cache) reduced peak arrow copying to ~5 ms and peak
+5 Hz map delivery from ~1.31 s to ~0.49 s, but deadlines still fail.
+Production integration remains blocked; optimized physical touch acceptance,
+active HR, power and SD remain outstanding.
+
+The runner now defaults to manual panel switching. Automatic Ride/Dashboard
+occlusion testing requires explicit `--panel-test`; it is not a phantom touch.
+`--interactive` remains a compatible spelling of manual mode. For example:
+
+```sh
+.venv/bin/python run_dashboard_bench.py --pack long-5hz.omap --fast-arrows \
+  --log results/2026-12-21/next-touch-test.log
+```
+
+This runs a finite simulation and then leaves a static display. No new run
+starts just by reading this command.
 
 ## Isolated physical-device results
 

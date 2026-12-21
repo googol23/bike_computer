@@ -1,0 +1,95 @@
+HOST dashboard simulation timeout 162.0 local_pack experiments/offline_map/long-5hz.omap
+Boot: display ms 1013
+Boot: imports ms 1154
+New route for:  routes/arheilgen_to_ludwigsturm.gpx
+RouteCacheBinary(
+  n=180,
+  distance_m=8066,
+  ascent_m=135,
+  start=(49.90108, 8.657573),
+  end=(49.84301, 8.660837),
+  elevation=129..242,
+  bounds=(49.842648, 8.651359)..(49.901448, 8.670823)
+)
+MEM dashboard_before free 7773504 allocated 562816
+stack: 2880 out of 15360
+GC: total: 1127360, used: 562816, free: 564544, max new split: 7208960
+ No. of 1-blocks: 3032, 2-blocks: 348, max blk sz: 19200, max free sz: 28188
+IDF_HEAP dashboard_before [(32767, 32031, 31744, 32031), (8388608, 7213956, 7208960, 7213956), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 199908, 163840, 136932)]
+TASKS dashboard_before runtime stats unavailable
+DASH_START period_ms 200 samples 360 map_enabled True fast_arrows False interactive False recording False storage internal_flash sensor_count 1 touch True
+DASH_SLOW_WIDGET TIMER sample -1 duration_us 122347
+Boot: dashboard ms 3935
+DASH_ARROW_DECODE sample 0 duration_us 140345
+DASH_ARROW_BLIT sample 0 duration_us 829824
+DASH_SLOW_WIDGET TURN_PANEL sample 0 duration_us 1060684
+DASH_SLOW_WIDGET NAVIGATION sample 0 duration_us 1128925
+DASH_LATE 0 latency_us 1313495 ui_draw_us 1146508 flush_us 109546 map_frame 0
+DASH_ARROW_DECODE sample 2 duration_us 140346
+DASH_ARROW_BLIT sample 2 duration_us 830131
+DASH_SLOW_WIDGET TURN_PANEL sample 2 duration_us 988039
+DASH_SLOW_WIDGET NAVIGATION sample 2 duration_us 989938
+DASH_LATE 2 latency_us 1110026 ui_draw_us 1006333 flush_us 99386 map_frame 0
+BQ25185 ms=10233257 state=idle_or_full STAT1=1 STAT2=1
+DASH_SAMPLE 16 gc_free 7338256 ui_flushes 18 pixel_bytes 1082198 max_flush_us 113488 max_loop_lag_us 1241883 delivery_misses 2 map_visible True
+DASH_SAMPLE 42 gc_free 7698240 ui_flushes 49 pixel_bytes 2200770 max_flush_us 113488 max_loop_lag_us 1241883 delivery_misses 2 map_visible True
+DASH_SAMPLE 67 gc_free 7438992 ui_flushes 79 pixel_bytes 3314190 max_flush_us 113488 max_loop_lag_us 1241883 delivery_misses 2 map_visible True
+DASH_SAMPLE 92 gc_free 7273888 ui_flushes 109 pixel_bytes 4368838 max_flush_us 113488 max_loop_lag_us 1241883 delivery_misses 2 map_visible True
+DASH_ARROW_DECODE sample 114 duration_us 138633
+DASH_ARROW_BLIT sample 114 duration_us 831540
+DASH_SLOW_WIDGET TURN_PANEL sample 114 duration_us 988152
+DASH_SLOW_WIDGET NAVIGATION sample 114 duration_us 990238
+DASH_LATE 114 latency_us 1189591 ui_draw_us 1001778 flush_us 124055 map_frame 2
+DASH_SAMPLE 114 gc_free 7482176 ui_flushes 135 pixel_bytes 5445986 max_flush_us 124055 max_loop_lag_us 1241883 delivery_misses 3 map_visible True
+PANEL_TEST Ride
+PANEL_TEST Dashboard
+DASH_ARROW_DECODE sample 122 duration_us 140437
+DASH_ARROW_BLIT sample 122 duration_us 829979
+DASH_SLOW_WIDGET TURN_PANEL sample 122 duration_us 979428
+DASH_SLOW_WIDGET NAVIGATION sample 122 duration_us 994299
+DASH_LATE 122 latency_us 1157555 ui_draw_us 1014363 flush_us 127756 map_frame 2
+DASH_SAMPLE 136 gc_free 7233648 ui_flushes 159 pixel_bytes 6503380 max_flush_us 127756 max_loop_lag_us 1241883 delivery_misses 4 map_visible True
+DASH_SAMPLE 162 gc_free 7593632 ui_flushes 190 pixel_bytes 7635496 max_flush_us 127756 max_loop_lag_us 1241883 delivery_misses 4 map_visible True
+DASH_SAMPLE 187 gc_free 7335504 ui_flushes 219 pixel_bytes 8628796 max_flush_us 127756 max_loop_lag_us 1241883 delivery_misses 4 map_visible True
+DASH_SAMPLE 212 gc_free 7698912 ui_flushes 249 pixel_bytes 9739870 max_flush_us 127756 max_loop_lag_us 1241883 delivery_misses 4 map_visible True
+DASH_ARROW_DECODE sample 227 duration_us 138676
+DASH_ARROW_BLIT sample 227 duration_us 829830
+DASH_SLOW_WIDGET TURN_PANEL sample 227 duration_us 979920
+DASH_SLOW_WIDGET NAVIGATION sample 227 duration_us 982010
+DASH_LATE 227 latency_us 1109615 ui_draw_us 1000523 flush_us 98517 map_frame 4
+DASH_ARROW_DECODE sample 233 duration_us 154149
+DASH_ARROW_BLIT sample 233 duration_us 830857
+DASH_SLOW_WIDGET TURN_PANEL sample 233 duration_us 999766
+DASH_SLOW_WIDGET NAVIGATION sample 233 duration_us 1001856
+DASH_LATE 233 latency_us 1142021 ui_draw_us 1015592 flush_us 103580 map_frame 4
+DASH_SAMPLE 233 gc_free 7368992 ui_flushes 272 pixel_bytes 10688070 max_flush_us 127756 max_loop_lag_us 1241883 delivery_misses 6 map_visible True
+DASH_SAMPLE 259 gc_free 7642912 ui_flushes 302 pixel_bytes 11695188 max_flush_us 127756 max_loop_lag_us 1241883 delivery_misses 6 map_visible True
+DASH_SAMPLE 284 gc_free 7478064 ui_flushes 333 pixel_bytes 12730536 max_flush_us 127756 max_loop_lag_us 1241883 delivery_misses 6 map_visible True
+DASH_SAMPLE 309 gc_free 7225232 ui_flushes 361 pixel_bytes 13734116 max_flush_us 127756 max_loop_lag_us 1241883 delivery_misses 6 map_visible True
+DASH_SAMPLE 335 gc_free 7597104 ui_flushes 390 pixel_bytes 14694716 max_flush_us 127756 max_loop_lag_us 1241883 delivery_misses 6 map_visible True
+DASH_SAMPLE 359 gc_free 7343184 ui_flushes 421 pixel_bytes 15699462 max_flush_us 127756 max_loop_lag_us 1241883 delivery_misses 6 map_visible True
+DASH_SUMMARY elapsed_us 77574593 samples 360 ui_flushes 421 pixel_bytes 15699462 ui_draw_us 9135783 flush_us 13893327 max_flush_us 127756 map_loads 8 map_read_us 433558 max_map_read_us 57237 map_draw_us 600614 max_fix_us 76047 max_loop_lag_us 1241883 map_deliveries 352 hidden_deliveries 2 max_delivery_us 1313495 delivery_misses 6 replay_late 6 coalesced 6 min_sampled_gc_free 7209168 task_errors 0 accepted_taps 0 tap_deliveries 0 tap_coalesced 0 tap_pending False max_tap_to_next_lcd_us 0 arrow_decodes 6 arrow_decode_us 852586 max_arrow_decode_us 154149 arrow_blit_us 4982161 max_arrow_blit_us 831540 arrow_cache_hits 0 arrow_cache_misses 0
+DASH_WIDGET_SUMMARY HTU21_OSD calls 11 total_us 16669 max_us 1882
+DASH_WIDGET_SUMMARY TURN_PANEL calls 34 total_us 6089613 max_us 1060684
+DASH_WIDGET_SUMMARY ROUTE_RECORDER calls 1 total_us 63542 max_us 63542
+DASH_WIDGET_SUMMARY TURN_DISTANCE calls 33 total_us 169313 max_us 83326
+DASH_WIDGET_SUMMARY GPS_STATUS calls 2 total_us 91835 max_us 85008
+DASH_WIDGET_SUMMARY TURN_DESCRIPTION calls 7 total_us 57582 max_us 15469
+DASH_WIDGET_SUMMARY REC_STATUS calls 1 total_us 5274 max_us 5274
+DASH_WIDGET_SUMMARY TIMER calls 76 total_us 266363 max_us 122347
+DASH_WIDGET_SUMMARY RIDE calls 3 total_us 39470 max_us 22059
+DASH_WIDGET_SUMMARY SPEED calls 2 total_us 97136 max_us 90321
+DASH_WIDGET_SUMMARY NAVIGATION calls 353 total_us 7255004 max_us 1128925
+DASH_WIDGET_SUMMARY ALARMS calls 1 total_us 1460 max_us 1460
+DASH_WIDGET_SUMMARY DISTANCE calls 338 total_us 1077316 max_us 76703
+DASH_WIDGET_SUMMARY HEART_RATE calls 0 total_us 0 max_us 0
+DASH_WIDGET_SUMMARY ROUTES calls 1 total_us 36225 max_us 36225
+DASH_WIDGET_SUMMARY HR_TOGGLE calls 1 total_us 35360 max_us 35360
+DASH_WIDGET_SUMMARY MAP calls 353 total_us 1098234 max_us 67924
+TASKS dashboard_after runtime stats unavailable
+MEM dashboard_after free 7742544 allocated 593776
+stack: 2880 out of 15360
+GC: total: 1127360, used: 593776, free: 533584, max new split: 7208960
+ No. of 1-blocks: 3260, 2-blocks: 479, max blk sz: 19200, max free sz: 6169
+IDF_HEAP dashboard_after [(32767, 32031, 31744, 32031), (8388608, 7213956, 7208960, 7213956), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 199908, 163840, 136932)]
+DASH_DONE: finite test ended; reset to resume normal firmware

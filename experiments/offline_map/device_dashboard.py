@@ -109,10 +109,26 @@ class DashboardApp(app_module.AppManager):
             # Exercise occlusion/reopen through the actual panel selector.
             if not INTERACTIVE and i == len(REPLAY_POINTS) // 3:
                 self._select_panel("ROUTE_RECORDER")
-                print("PANEL_TEST Ride")
+                print(
+                    "PANEL_TEST Ride",
+                    "origin",
+                    "scripted",
+                    "sample",
+                    i,
+                    "elapsed_ms",
+                    time.ticks_diff(time.ticks_us(), self.test_started_us) // 1000,
+                )
             if not INTERACTIVE and i == len(REPLAY_POINTS) // 3 + 2:
                 self._select_panel("NAVIGATION")
-                print("PANEL_TEST Dashboard")
+                print(
+                    "PANEL_TEST Dashboard",
+                    "origin",
+                    "scripted",
+                    "sample",
+                    i,
+                    "elapsed_ms",
+                    time.ticks_diff(time.ticks_us(), self.test_started_us) // 1000,
+                )
             t = time.ticks_us()
             self.on_gpx(point[0], point[1], 25, 2)
             self.max_fix_us = max(self.max_fix_us, time.ticks_diff(time.ticks_us(), t))
@@ -200,8 +216,9 @@ class DashboardApp(app_module.AppManager):
         if header != EXPECTED_HEADER:
             raise ValueError("Uploaded pack differs from host test header")
         self.map = DashboardMap(nav.route_widget, file, header)
-        nav.route_widget = self.map
-        nav.widgets[0] = self.map
+        if MAP_ENABLED:
+            nav.route_widget = self.map
+            nav.widgets[0] = self.map
         self.hud.widgets["ROUTE_RECORDER"].can_record = False
         self.hud.widgets["ROUTE_RECORDER"]._sync_controls()
 
@@ -215,22 +232,95 @@ class DashboardApp(app_module.AppManager):
         import widgets.navigation_info as nav_info_module
 
         original_arrow = nav_info_module.ArrowSprites
+        profile_restores = []
+        profile_stats = {}
 
-        def profile_arrow(*args, **kwargs):
+        def profile_widget(widget, label):
+            original = widget.render
+            stats = [0, 0, 0]
+            profile_stats[label] = stats
+
+            def timed(display):
+                t = time.ticks_us()
+                result = original(display)
+                duration = time.ticks_diff(time.ticks_us(), t)
+                stats[0] += 1
+                stats[1] += duration
+                stats[2] = max(stats[2], duration)
+                if duration >= 100000:
+                    print(
+                        "DASH_SLOW_WIDGET",
+                        label,
+                        "sample",
+                        self.map.index,
+                        "duration_us",
+                        duration,
+                    )
+                return result
+
+            profile_restores.append((widget, original))
+            widget.render = timed
+
+        for label, widget in self.hud.widgets.items():
+            profile_widget(widget, label)
+        profile_widget(nav.route_widget, "MAP" if MAP_ENABLED else "ROUTE_TRACE")
+        profile_widget(nav.nav_info_widget, "TURN_PANEL")
+        profile_widget(nav.nav_info_widget.desc, "TURN_DESCRIPTION")
+        profile_widget(nav.nav_info_widget.distance, "TURN_DISTANCE")
+        self.arrow_blit_us = self.max_arrow_blit_us = 0
+
+        from theme import ARROW_COLOR_ROLES, COLORS
+
+        arrow_theme = tuple(
+            (role, COLORS[role]) for role in sorted(set(ARROW_COLOR_ROLES.values()))
+        )
+        arrow_cache = OneArrowCache(original_arrow, framebuf)
+
+        def profile_arrow(display, sign, w=128, h=128):
+            before = arrow_cache.misses
             t = time.ticks_us()
-            result = original_arrow(*args, **kwargs)
+            if FAST_ARROWS:
+                result = arrow_cache.get(display, sign, w, h, arrow_theme)
+            else:
+                result = original_arrow(display, sign, w, h)
             duration = time.ticks_diff(time.ticks_us(), t)
-            self.arrow_decodes += 1
-            self.arrow_decode_us += duration
-            self.max_arrow_decode_us = max(self.max_arrow_decode_us, duration)
+            decoded = not FAST_ARROWS or arrow_cache.misses != before
+            if decoded:
+                self.arrow_decodes += 1
+                self.arrow_decode_us += duration
+                self.max_arrow_decode_us = max(self.max_arrow_decode_us, duration)
             print(
-                "DASH_ARROW_DECODE", "sample", self.map.index, "duration_us", duration
+                "DASH_ARROW_DECODE" if decoded else "DASH_ARROW_CACHE_HIT",
+                "sample",
+                self.map.index,
+                "duration_us",
+                duration,
             )
-            return result
+            original_blit = result.blit
+            app = self
+
+            class ProfiledArrow:
+                def blit(self, x, y):
+                    t = time.ticks_us()
+                    original_blit(x, y)
+                    duration = time.ticks_diff(time.ticks_us(), t)
+                    app.arrow_blit_us += duration
+                    app.max_arrow_blit_us = max(app.max_arrow_blit_us, duration)
+                    print(
+                        "DASH_ARROW_BLIT",
+                        "sample",
+                        app.map.index,
+                        "duration_us",
+                        duration,
+                    )
+
+            return ProfiledArrow()
 
         def render():
             t = time.ticks_us()
             original_render()
+            if not MAP_ENABLED:
+                self.map.painted = self.map.index
             self.last_ui_draw_us = time.ticks_diff(time.ticks_us(), t)
             self.ui_draw_us += self.last_ui_draw_us
 
@@ -296,6 +386,10 @@ class DashboardApp(app_module.AppManager):
             self.map.period,
             "samples",
             self.map.count,
+            "map_enabled",
+            MAP_ENABLED,
+            "fast_arrows",
+            FAST_ARROWS,
             "interactive",
             INTERACTIVE,
             "recording",
@@ -329,6 +423,7 @@ class DashboardApp(app_module.AppManager):
         if (settings.HTU21_SERIAL or settings.HTU21_OSD) and self.sensors:
             running.append(asyncio.create_task(self._sensor_reading()))
         started = time.ticks_us()
+        self.test_started_us = started
         try:
             await self.finished.wait()
             await asyncio.sleep_ms(100)
@@ -393,7 +488,26 @@ class DashboardApp(app_module.AppManager):
                 self.arrow_decode_us,
                 "max_arrow_decode_us",
                 self.max_arrow_decode_us,
+                "arrow_blit_us",
+                self.arrow_blit_us,
+                "max_arrow_blit_us",
+                self.max_arrow_blit_us,
+                "arrow_cache_hits",
+                arrow_cache.hits,
+                "arrow_cache_misses",
+                arrow_cache.misses,
             )
+            for label, stats in profile_stats.items():
+                print(
+                    "DASH_WIDGET_SUMMARY",
+                    label,
+                    "calls",
+                    stats[0],
+                    "total_us",
+                    stats[1],
+                    "max_us",
+                    stats[2],
+                )
             tasks("dashboard_after")
             memory("dashboard_after")
         finally:
@@ -403,6 +517,8 @@ class DashboardApp(app_module.AppManager):
             file.close()
             if nav.streamer is not None:
                 nav.streamer.rcb.close()
+            for widget, original in profile_restores:
+                widget.render = original
             nav_info_module.ArrowSprites = original_arrow
             asyncio.get_event_loop().set_exception_handler(None)
             self.hud.render = original_render

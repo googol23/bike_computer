@@ -12,7 +12,14 @@ from pack import replay
 from sim import project, route
 
 
-def build_source(directory, pack_path, route_path, interactive=False):
+def build_source(
+    directory,
+    pack_path,
+    route_path,
+    interactive=True,
+    map_enabled=True,
+    fast_arrows=False,
+):
     with pack_path.open("rb") as file:
         header = struct.unpack("<4sHHHHIIII", file.read(28))
     magic, version, w, h, zoom, period, frames, count, anchor = header
@@ -58,7 +65,10 @@ def build_source(directory, pack_path, route_path, interactive=False):
     source += "EXPECTED_HEADER = " + repr(header) + "\n"
     source += "REPLAY_POINTS = " + repr(points) + "\n"
     source += "INTERACTIVE = " + repr(interactive) + "\n"
+    source += "MAP_ENABLED = " + repr(map_enabled) + "\n"
+    source += "FAST_ARROWS = " + repr(fast_arrows) + "\n"
     source += (directory / "device_bench.py").read_text() + "\n"
+    source += (directory / "fast_arrow.py").read_text() + "\n"
     source += (directory / "device_dashboard.py").read_text() + "\n"
     return source, count * period / 1000 + 90
 
@@ -73,10 +83,26 @@ def main():
         help="Already verified pack generated at 25 km/h from the fixed route",
     )
     parser.add_argument("--log", type=Path, required=True)
-    parser.add_argument(
+    panels = parser.add_mutually_exclusive_group()
+    panels.add_argument(
         "--interactive",
         action="store_true",
-        help="Disable automatic panel switching for physical tap tests",
+        help="Keep panel switching manual (default; retained for existing commands)",
+    )
+    panels.add_argument(
+        "--panel-test",
+        action="store_true",
+        help="Opt in to scripted Ride/Dashboard switching at one-third of replay",
+    )
+    parser.add_argument(
+        "--no-map",
+        action="store_true",
+        help="Control run using deployed route-trace widget, not offline map",
+    )
+    parser.add_argument(
+        "--fast-arrows",
+        action="store_true",
+        help="Experimental native arrow blit and one-entry decoded cache",
     )
     args = parser.parse_args()
     directory = Path(__file__).resolve().parent
@@ -84,7 +110,9 @@ def main():
         directory,
         args.pack,
         directory / "../../routes/samples/arheilgen_to_ludwigsturm.gpx",
-        interactive=args.interactive,
+        interactive=not args.panel_test,
+        map_enabled=not args.no_map,
+        fast_arrows=args.fast_arrows,
     )
     compile(source, "<dashboard-harness>", "exec")
     with tempfile.NamedTemporaryFile(mode="w", suffix=".py") as file:
