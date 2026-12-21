@@ -10,6 +10,7 @@ synchronous copy responsive. The exact low-level cost of those assignments
 was not profiled; no PSRAM or memmove mechanism is asserted as proven.
 
 Initial diagnostic logs:
+
 - `control-widget-profile-5hz.log`: production route-trace widget, not the map.
 - `map-widget-profile-5hz.log`: experimental offline map.
 
@@ -28,6 +29,7 @@ profiling remain in place.
 ## Experimental change only
 
 `fast_arrow.py` contains:
+
 - `NativeArrow`: wraps pixels from the unchanged, deployed RLE decoder in a
   persistent RGB565 FrameBuffer, then uses display.blit / native C framebuf
   clipping instead of Python row-slice assignment.
@@ -51,27 +53,27 @@ automated panel occlusion/reopen, unchanged profiler and configured tasks.
 **Zero physical taps in both logs.** One baseline and one optimized run only;
 no statistical distribution or CPU/power measurement is claimed.
 
-| Metric | Baseline | Native copy + one-entry cache |
-| --- | ---: | ---: |
-| Total arrow blit wall time (6 calls) | 4,982.161 ms | 29.256 ms |
-| Peak arrow blit | 831.540 ms | 5.047 ms |
-| Arrow decodes / cache hits | 6 / 0 | 5 / 1 |
-| Total decode wall time | 852.586 ms | 713.773 ms |
-| Whole-UI draw wall time | 9,135.783 ms | 3,932.745 ms |
-| Peak turn-panel render | 1,060.684 ms | 235.981 ms |
-| Peak instruction-description render | 15.469 ms | 15.477 ms |
-| Peak map-delivery latency | 1,313.495 ms | 493.850 ms |
-| Peak 20 ms heartbeat delay | 1,241.883 ms | 422.009 ms |
-| Replay scheduling overruns | 6 | 2 |
-| Coalesced samples | 6 | 2 |
-| Visible map deliveries | 352 | 356 |
-| Hidden deliveries | 2 | 2 |
-| Visible delivery misses | 6 | 8 |
-| Whole-UI LCD pixel bytes | 15,699,462 | 15,773,852 |
-| Peak whole-UI flush | 127.756 ms | 130.286 ms |
-| Total elapsed | 77.575 s | 72.845 s |
-| Uncaught task errors | 0 | 0 |
-| GC allocated before / after explicit GC snapshots | 562,816 / 593,776 B | 562,816 / 626,688 B |
+| Metric                                            |            Baseline | Native copy + one-entry cache |
+| ------------------------------------------------- | ------------------: | ----------------------------: |
+| Total arrow blit wall time (6 calls)              |        4,982.161 ms |                     29.256 ms |
+| Peak arrow blit                                   |          831.540 ms |                      5.047 ms |
+| Arrow decodes / cache hits                        |               6 / 0 |                         5 / 1 |
+| Total decode wall time                            |          852.586 ms |                    713.773 ms |
+| Whole-UI draw wall time                           |        9,135.783 ms |                  3,932.745 ms |
+| Peak turn-panel render                            |        1,060.684 ms |                    235.981 ms |
+| Peak instruction-description render               |           15.469 ms |                     15.477 ms |
+| Peak map-delivery latency                         |        1,313.495 ms |                    493.850 ms |
+| Peak 20 ms heartbeat delay                        |        1,241.883 ms |                    422.009 ms |
+| Replay scheduling overruns                        |                   6 |                             2 |
+| Coalesced samples                                 |                   6 |                             2 |
+| Visible map deliveries                            |                 352 |                           356 |
+| Hidden deliveries                                 |                   2 |                             2 |
+| Visible delivery misses                           |                   6 |                             8 |
+| Whole-UI LCD pixel bytes                          |          15,699,462 |                    15,773,852 |
+| Peak whole-UI flush                               |          127.756 ms |                    130.286 ms |
+| Total elapsed                                     |            77.575 s |                      72.845 s |
+| Uncaught task errors                              |                   0 |                             0 |
+| GC allocated before / after explicit GC snapshots | 562,816 / 593,776 B |           562,816 / 626,688 B |
 
 Arrow copy is about **165× faster**, with equivalent intended pixel data and
 clipping. The extra ~32.9 KiB retained allocation is consistent with the bounded
@@ -106,14 +108,58 @@ mutually exclusive with `--interactive`. Future scripted events include origin,
 sample index and elapsed milliseconds. This CLI/logging change is host-tested;
 no new automatic run was started after the user's report.
 
+## Optimized physical touchscreen retest
+
+`optimized-touch-5hz.log`: latest harness with `--fast-arrows --interactive`.
+No PANEL_TEST events occurred; all panel changes were physical accepted taps.
+13 accepted taps produced 13 subsequent nonempty flushes, with no pending or
+coalesced taps at completion. This is accepted-tap-to-next-flush latency, not
+finger-contact latency or proof that no physical contacts were missed.
+
+| Action                  | Accepted taps | Tap-to-next-flush   |
+| ----------------------- | ------------: | ------------------- |
+| Open HR                 |             1 | 143.188 ms          |
+| HR Connect              |             1 | 117.005 ms          |
+| HR Rescan               |             2 | 117.540, 132.455 ms |
+| HR Back                 |             1 | 470.182 ms          |
+| Return from HR to map   |             1 | 390.850 ms          |
+| Open Ride               |             1 | 211.343 ms          |
+| Brightness              |             5 | 174.867–262.948 ms  |
+| Return from Ride to map |             1 | **157.027 ms**      |
+
+Ride-to-map response is much shorter than the previous ~1,260–1,269 ms
+observations. This is one action in a different interactive sequence, not a
+statistical controlled tap comparison. Timer pause/resume was not exercised:
+all logged timer_paused values were False and no timer target was logged.
+HR scan controls were exercised but no successful watch connection or received
+HR measurements were established by the log.
+
+Elapsed 75.288 s, 360 replay samples: 101 visible map deliveries, 254 hidden,
+5 coalesced, 1 visible delivery miss (startup), 5 replay scheduling overruns,
+and zero uncaught task errors. Much of the replay occurred while HR or Ride
+covered the map, so this is not evidence of one-miss performance with the map
+continuously visible. Five anchors loaded; peak read 61.032 ms. Two arrow
+decodes and two cache hits; peak native arrow blit 5.017 ms.
+
+Remaining issues: peak heartbeat delay **1,967.804 ms**, first reported after
+HR opening; peak whole-UI flush **417.203 ms**, first reported around HR Back;
+worst map delivery 523.227 ms. These timings identify unresolved responsiveness
+limits but do not isolate BLE startup, scanning, panel rendering or SPI as
+causes. Brightness changed to 100/30/65 and ended at 30, so no equal-brightness
+power comparison is possible. No power or CPU utilization was measured.
+No production file or saved ride writes were performed by the harness. The
+finite test ended normally with a static display. User feedback on perceived
+improvement is pending; overall touch acceptance remains open, not passed.
+
 ## Validation and next gates
 
 12 host tests pass, including native-copy pixel/dirty-region parity against
 the actual deployed reference algorithm for normal, negative, edge and fully
 offscreen positions (host framebuffer model), cache invalidation for sign,
 size/theme/display and decode failure, write guards and source configuration.
-Both physical baseline/optimized runs completed. Recent default/timestamp
-changes were compile/host-tested, not rerun on device in this checkpoint.
+Both physical baseline/optimized runs completed. The subsequent physical
+interactive run also verified manual-only switching with the current runner;
+new timestamped scripted-event output itself has not been rerun on device.
 
 Reproduce the previous automated pair by explicitly adding `--panel-test`:
 
