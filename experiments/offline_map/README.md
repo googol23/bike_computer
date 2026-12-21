@@ -21,3 +21,7 @@ Attribution: © OpenStreetMap contributors, https://www.openstreetmap.org/copyri
 ## Validation
 
 Check route alignment, map readability, missing tiles and playback with network disabled. Measure tile directory size. This is not an ESP32 SPI or SD benchmark. Real PBF processing and GUI execution remain untested.
+
+## Hardware benchmark
+
+See [BENCHMARK.md](BENCHMARK.md) for the standalone ESP32-S3 map replay, RAM and timing measurements, and instructions to compare idle, full-map and cached-marker updates without changing the production firmware.

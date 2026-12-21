@@ -2,3 +2,6 @@
 __pycache__/
 *.osm.pbf
 tiles/
+*.omap
+*.omap.tmp
+benchmark-*.log
