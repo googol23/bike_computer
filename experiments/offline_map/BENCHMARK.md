@@ -22,16 +22,25 @@ See [ARROW_RESULTS.md](results/2026-12-21/ARROW_RESULTS.md): profiling confirmed
 ~830 ms turn-arrow copying even without the map. Experimental `--fast-arrows`
 (native copy + bounded cache) reduced peak arrow copying to ~5 ms and peak
 5 Hz map delivery from ~1.31 s to ~0.49 s, but deadlines still fail.
-Production integration remains blocked; optimized physical touch acceptance,
-active HR, power and SD remain outstanding.
+See [HR_STALL_RESULTS.md](results/2026-12-21/HR_STALL_RESULTS.md) for subsequent
+fixes: cold BLE dependency work is prepared before replay (`--prepare-ble`),
+and packed 16-row transfers (`--fast-lcd`) cut accumulated flush wall time by
+~58% in controlled runs using 10 KiB scratch. First scripted HR opening fell
+from ~2.24 s to ~171 ms, but ~0.4 s dashboard/loop stalls and deadline misses
+remain. Preparation itself takes ~1.94 s and is not included in replay metrics.
+Production integration remains blocked; full-fix physical touch acceptance,
+real watch connection/HR traffic, power and SD remain outstanding.
 
 The runner now defaults to manual panel switching. Automatic Ride/Dashboard
 occlusion testing requires explicit `--panel-test`; it is not a phantom touch.
-`--interactive` remains a compatible spelling of manual mode. For example:
+`--interactive` remains a compatible spelling of manual mode. `--hr-test`
+separately opts into scripted HR/scan actions; `--lock-input` intentionally
+ignores physical controls and is allowed only with that HR diagnostic.
+Neither flag belongs in a physical acceptance test. For a manual run:
 
 ```sh
 .venv/bin/python run_dashboard_bench.py --pack long-5hz.omap --fast-arrows \
-  --log results/2026-12-21/next-touch-test.log
+  --prepare-ble --fast-lcd --log results/2026-12-21/next-touch-test.log
 ```
 
 This runs a finite simulation and then leaves a static display. No new run

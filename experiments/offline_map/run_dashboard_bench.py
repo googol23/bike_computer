@@ -19,6 +19,10 @@ def build_source(
     interactive=True,
     map_enabled=True,
     fast_arrows=False,
+    hr_test=False,
+    prepare_ble=False,
+    fast_lcd=False,
+    lock_input=False,
 ):
     with pack_path.open("rb") as file:
         header = struct.unpack("<4sHHHHIIII", file.read(28))
@@ -66,9 +70,23 @@ def build_source(
     source += "REPLAY_POINTS = " + repr(points) + "\n"
     source += "INTERACTIVE = " + repr(interactive) + "\n"
     source += "MAP_ENABLED = " + repr(map_enabled) + "\n"
+    if hr_test and (period != 200 or count != 360 or not interactive):
+        raise ValueError(
+            "HR test requires the long 360-sample 5 Hz pack and manual panel mode"
+        )
     source += "FAST_ARROWS = " + repr(fast_arrows) + "\n"
+    source += "HR_TEST = " + repr(hr_test) + "\n"
+    source += "PREPARE_BLE = " + repr(prepare_ble) + "\n"
+    if lock_input and not hr_test:
+        raise ValueError(
+            "Input lock is only allowed with the explicit scripted HR test"
+        )
+    source += "FAST_LCD = " + repr(fast_lcd) + "\n"
+    source += "LOCK_INPUT = " + repr(lock_input) + "\n"
     source += (directory / "device_bench.py").read_text() + "\n"
     source += (directory / "fast_arrow.py").read_text() + "\n"
+    source += (directory / "fast_display.py").read_text() + "\n"
+    source += (directory / "hr_probe.py").read_text() + "\n"
     source += (directory / "device_dashboard.py").read_text() + "\n"
     return source, count * period / 1000 + 90
 
@@ -104,6 +122,26 @@ def main():
         action="store_true",
         help="Experimental native arrow blit and one-entry decoded cache",
     )
+    panels.add_argument(
+        "--hr-test",
+        action="store_true",
+        help="Opt in to scripted HR/scan actions with synchronous BLE/LCD profiling",
+    )
+    parser.add_argument(
+        "--prepare-ble",
+        action="store_true",
+        help="Experimental BLE dependency preload/cache before active replay",
+    )
+    parser.add_argument(
+        "--fast-lcd",
+        action="store_true",
+        help="Experimental 16-row packed dirty-region SPI transfers",
+    )
+    parser.add_argument(
+        "--lock-input",
+        action="store_true",
+        help="Ignore physical taps/press feedback during scripted HR diagnostic only",
+    )
     args = parser.parse_args()
     directory = Path(__file__).resolve().parent
     source, timeout = build_source(
@@ -113,6 +151,10 @@ def main():
         interactive=not args.panel_test,
         map_enabled=not args.no_map,
         fast_arrows=args.fast_arrows,
+        hr_test=args.hr_test,
+        prepare_ble=args.prepare_ble,
+        fast_lcd=args.fast_lcd,
+        lock_input=args.lock_input,
     )
     compile(source, "<dashboard-harness>", "exec")
     with tempfile.NamedTemporaryFile(mode="w", suffix=".py") as file:

@@ -106,6 +106,8 @@ class DashboardApp(app_module.AppManager):
             if self.pending is not None:
                 self.coalesced += 1
             self.pending = (i, due)
+            if HR_TEST:
+                self.hr_probe.drive(self, i)
             # Exercise occlusion/reopen through the actual panel selector.
             if not INTERACTIVE and i == len(REPLAY_POINTS) // 3:
                 self._select_panel("ROUTE_RECORDER")
@@ -142,7 +144,15 @@ class DashboardApp(app_module.AppManager):
         self._set_gps_status("Sim finished")
         self.finished.set()
 
+    def _press_feedback(self, target, point, pressed):
+        if not LOCK_INPUT:
+            super()._press_feedback(target, point, pressed)
+
     def _tap(self, point):
+        if LOCK_INPUT:
+            self.ignored_taps += 1
+            print("HR_DIAGNOSTIC_IGNORED_TOUCH", point)
+            return
         target = self.hud.touch_target(point)
         if target is not None:
             if self.tap_pending is not None:
@@ -206,6 +216,7 @@ class DashboardApp(app_module.AppManager):
         self.pending = None
         self.tap_pending = None
         self.tap_count = self.tap_deliveries = self.tap_coalesced = 0
+        self.ignored_taps = 0
         self.max_tap_us = 0
         self.arrow_decodes = self.arrow_decode_us = self.max_arrow_decode_us = 0
         self.last_ui_draw_us = 0
@@ -268,6 +279,24 @@ class DashboardApp(app_module.AppManager):
         profile_widget(nav.nav_info_widget.desc, "TURN_DESCRIPTION")
         profile_widget(nav.nav_info_widget.distance, "TURN_DISTANCE")
         self.arrow_blit_us = self.max_arrow_blit_us = 0
+        original_region_transfer = self.display._flush_region
+        fast_transfer = None
+        if FAST_LCD:
+            from st7796_psram import _swap_rgb565
+
+            fast_transfer = ChunkedRegionTransfer(self.display, framebuf, _swap_rgb565)
+            self.display._flush_region = fast_transfer.flush_region
+        self.hr_probe = (
+            HRProbe(self.map, self.display) if (HR_TEST or PREPARE_BLE) else None
+        )
+        if self.hr_probe is not None:
+            self.hr_probe.install(cache_ble=PREPARE_BLE)
+            if PREPARE_BLE:
+                self.display.text(
+                    5, 220, 310, 16, "Preparing HR test...", 0xFFFF, font_size=8
+                )
+                self.display.flush()
+                self.hr_probe.preload()
 
         from theme import ARROW_COLOR_ROLES, COLORS
 
@@ -334,6 +363,8 @@ class DashboardApp(app_module.AppManager):
             if self.display.last_flush_bytes:
                 self.flushes += 1
                 self.pixel_bytes += self.display.last_flush_bytes
+                if self.hr_probe is not None:
+                    self.hr_probe.after_flush(end)
                 if self.tap_pending is not None:
                     accepted, target = self.tap_pending
                     latency = time.ticks_diff(end, accepted)
@@ -390,6 +421,14 @@ class DashboardApp(app_module.AppManager):
             MAP_ENABLED,
             "fast_arrows",
             FAST_ARROWS,
+            "hr_test",
+            HR_TEST,
+            "prepare_ble",
+            PREPARE_BLE,
+            "fast_lcd",
+            FAST_LCD,
+            "input_locked",
+            LOCK_INPUT,
             "interactive",
             INTERACTIVE,
             "recording",
@@ -472,6 +511,8 @@ class DashboardApp(app_module.AppManager):
                 self.low_free,
                 "task_errors",
                 self.errors,
+                "ignored_taps",
+                self.ignored_taps,
                 "accepted_taps",
                 self.tap_count,
                 "tap_deliveries",
@@ -508,15 +549,38 @@ class DashboardApp(app_module.AppManager):
                     "max_us",
                     stats[2],
                 )
+            if fast_transfer is not None:
+                print(
+                    "FAST_LCD_SUMMARY",
+                    "chunk_writes",
+                    fast_transfer.writes,
+                    "pixel_bytes",
+                    fast_transfer.bytes,
+                    "scratch_bytes",
+                    len(fast_transfer.buffer),
+                )
+            if self.hr_probe is not None:
+                self.hr_probe.report()
             tasks("dashboard_after")
             memory("dashboard_after")
         finally:
+            if self._optional_panel is not None:
+                client = self._optional_panel.client
+                client.stop()
+                if client._task is not None:
+                    try:
+                        await asyncio.wait_for_ms(client._task, 5000)
+                    except (asyncio.CancelledError, asyncio.TimeoutError):
+                        pass
             for task in running:
                 task.cancel()
             await asyncio.sleep_ms(0)
             file.close()
             if nav.streamer is not None:
                 nav.streamer.rcb.close()
+            if self.hr_probe is not None:
+                self.hr_probe.restore()
+            self.display._flush_region = original_region_transfer
             for widget, original in profile_restores:
                 widget.render = original
             nav_info_module.ArrowSprites = original_arrow
@@ -568,6 +632,9 @@ def run_dashboard():
         sys.modules["os"] = original_os
         for module in references:
             module.os = original_os
+        for module in list(sys.modules.values()):
+            if getattr(module, "os", None) is proxy:
+                module.os = original_os
     print("DASH_DONE: finite test ended; reset to resume normal firmware")
 
 

@@ -105,6 +105,14 @@ class DashboardTests(unittest.TestCase):
             self.assertFalse(ast.literal_eval(scripted_tree.body[3].value))
             self.assertFalse(ast.literal_eval(scripted_tree.body[4].value))
             self.assertTrue(ast.literal_eval(scripted_tree.body[5].value))
+            prepared, _ = build_source(ROOT, dest, gpx, prepare_ble=True, fast_lcd=True)
+            prepared_tree = ast.parse(prepared)
+            self.assertTrue(ast.literal_eval(prepared_tree.body[7].value))
+            self.assertTrue(ast.literal_eval(prepared_tree.body[8].value))
+            with self.assertRaisesRegex(ValueError, "360-sample"):
+                build_source(ROOT, dest, gpx, hr_test=True)
+            with self.assertRaisesRegex(ValueError, "Input lock"):
+                build_source(ROOT, dest, gpx, lock_input=True)
             # Wrong route must not be used with a superficially valid map pack.
             gpx.write_text(gpx.read_text().replace("8.65", "8.66"))
             # Translating the whole route can preserve relative map samples;
