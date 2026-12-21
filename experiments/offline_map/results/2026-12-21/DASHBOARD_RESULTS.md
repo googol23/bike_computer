@@ -202,8 +202,15 @@ power fault or a causal link to brightness. Preserve this observation for a
 separate hardware investigation if it recurs.
 
 No production files were deployed and ride writes remained blocked. The finite
-test ended normally. User feedback about perceived touch response is pending;
-return-to-dashboard latency is a measured unresolved responsiveness issue.
+test ended normally. The user subsequently reported: "touch was significantly
+delayed". **Touch responsiveness acceptance: failed.** This corroborates the
+measured return-to-dashboard latency, but does not identify which contacts were
+delayed or establish a precise finger-contact latency. No ignored-tap count was
+reported. Production integration remains blocked. Next diagnostic work should
+profile whole-UI rendering by widget and arrow blitting/text layout separately,
+then compare the unchanged dashboard without the map against the map harness
+to distinguish existing dashboard costs from map-induced contention. Do not
+assume that changing touch polling intervals will fix synchronous UI stalls.
 To reproduce, append `--interactive` to the runner command above and use a new
 log filename. Plan panel/brightness taps while the simulation is running; avoid
 Sleep. Recording and route switching remain disabled.
