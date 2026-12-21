@@ -152,8 +152,11 @@ Elapsed 77.428 s, 360 samples, 352 visible map deliveries, 2 hidden deliveries,
 6 coalesced updates, 7 delivery misses, 6 replay scheduling overruns, zero
 uncaught task errors. Peak delivery latency 1,303.203 ms, heartbeat delay
 1,231.479 ms, whole-UI flush 197.023 ms, map flash read 56.784 ms. Both automatic
-panel transitions ran. Visual/touch acceptance is awaiting user feedback;
-requesting a viewing run is not evidence that the appearance was accepted.
+panel transitions ran. After observing this repeat, the user reported: "it
+ran ok. I did not test touch". Record this as a positive general visual
+observation, not a detailed map-alignment/trails/flicker acceptance checklist.
+Physical touch interaction remains explicitly untested. This observation does
+not override the measured deadline misses or clear production integration.
 The finite test ended normally and the display remains static until reset or
 a new run. No firmware or ride writes were performed by the harness.
 
