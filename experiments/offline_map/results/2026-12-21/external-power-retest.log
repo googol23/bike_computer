@@ -1,0 +1,17 @@
+CPU_FREQ_HZ 240000000
+MEM before_display free 7969904 allocated 22416
+stack: 1200 out of 15360
+GC: total: 128000, used: 22416, free: 105584, max new split: 7864320
+ No. of 1-blocks: 210, 2-blocks: 42, max blk sz: 123, max free sz: 3766
+IDF_HEAP before_display [(32767, 32031, 31744, 32031), (8388608, 8254352, 7864320, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+MEM after_display free 7971360 allocated 328672
+stack: 1200 out of 15360
+GC: total: 435712, used: 328672, free: 107040, max new split: 7864320
+ No. of 1-blocks: 183, 2-blocks: 45, max blk sz: 19200, max free sz: 3766
+IDF_HEAP after_display [(32767, 32031, 31744, 32031), (8388608, 7934860, 7864320, 7484296), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 200112, 196608, 191912)]
+Traceback (most recent call last):
+  File "<stdin>", line 265, in <module>
+  File "<stdin>", line 128, in main
+  File "_offline_map_sdcard.py", line 54, in __init__
+  File "_offline_map_sdcard.py", line 82, in init_card
+OSError: no SD card

@@ -21,6 +21,22 @@ or saved-ride changes are part of this checkpoint. Device filesystem changes
 are not undone by Git: the temporary paths listed below require separate,
 explicit cleanup once power/storage are reliable.
 
+## External-power retest after checkpoint `2670d72`
+
+Read-only inspection succeeded: the root and `/routes` directories were
+listable, including `/routes/ride.gpx`. This establishes directory visibility,
+not full ride-content integrity. The temporary SD driver is 8,634 bytes and
+the temporary flash pack is still zero bytes. No files were copied or removed.
+
+Running the checkpointed standalone script again initialized the display at
+240 MHz, but failed at SD CMD0 with the same `OSError: no SD card`.
+See `external-power-retest.log`. No brownout appeared during this short retest;
+this is not a sustained power-stability test. No mode or timing comparison ran.
+The script turned off the backlight on exit; reset the device to resume the
+normal dashboard. Check card presence, seating and wiring with power off before
+another SD attempt. No formatting, SD clock increase or flash-write fallback
+was attempted in this retest.
+
 ## Observations (actual, not estimates)
 
 - Standalone benchmark initialized the deployed display driver successfully. Before-display GC allocated/free: 21,584 / 7,970,736 bytes. After-display: 327,840 / 7,972,192 bytes. These include expandable GC capacity; they are not independent physical heap regions. See `hardware-initial.log` for stack and IDF region snapshots.
