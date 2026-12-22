@@ -1,0 +1,10 @@
+RLE_PARITY -7 reference_us 156953 native_us 41539 bytes 32768
+RLE_PARITY -3 reference_us 145603 native_us 29881 bytes 32768
+RLE_PARITY -2 reference_us 138328 native_us 34372 bytes 32768
+RLE_PARITY -1 reference_us 139744 native_us 35948 bytes 32768
+RLE_PARITY 0 reference_us 139759 native_us 35448 bytes 32768
+RLE_PARITY 1 reference_us 139375 native_us 35153 bytes 32768
+RLE_PARITY 2 reference_us 137395 native_us 35570 bytes 32768
+RLE_PARITY 3 reference_us 146274 native_us 29264 bytes 32768
+RLE_PARITY 7 reference_us 157272 native_us 46190 bytes 32768
+ALL_NINE_ARROWS_IDENTICAL

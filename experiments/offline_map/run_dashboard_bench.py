@@ -23,6 +23,11 @@ def build_source(
     prepare_ble=False,
     fast_lcd=False,
     lock_input=False,
+    native_rle=False,
+    prepare_ui=False,
+    idle_gc=False,
+    packed_nav=False,
+    coalesce_ui=False,
 ):
     with pack_path.open("rb") as file:
         header = struct.unpack("<4sHHHHIIII", file.read(28))
@@ -82,11 +87,26 @@ def build_source(
             "Input lock is only allowed with the explicit scripted HR test"
         )
     source += "FAST_LCD = " + repr(fast_lcd) + "\n"
+    if native_rle and not fast_arrows:
+        raise ValueError("Native RLE requires --fast-arrows")
     source += "LOCK_INPUT = " + repr(lock_input) + "\n"
+    source += "NATIVE_RLE = " + repr(native_rle) + "\n"
+    if idle_gc and not prepare_ui:
+        raise ValueError("Idle GC requires explicit initial UI preparation")
+    source += "PREPARE_UI = " + repr(prepare_ui) + "\n"
+    if packed_nav and not map_enabled:
+        raise ValueError("Packed navigation requires the pre-rendered map")
+    source += "IDLE_GC = " + repr(idle_gc) + "\n"
+    if coalesce_ui and not prepare_ui:
+        raise ValueError("UI coalescing requires explicit initial UI preparation")
+    source += "PACKED_NAV = " + repr(packed_nav) + "\n"
+    source += "COALESCE_UI = " + repr(coalesce_ui) + "\n"
     source += (directory / "device_bench.py").read_text() + "\n"
     source += (directory / "fast_arrow.py").read_text() + "\n"
     source += (directory / "fast_display.py").read_text() + "\n"
     source += (directory / "hr_probe.py").read_text() + "\n"
+    source += (directory / "idle_gc.py").read_text() + "\n"
+    source += (directory / "render_gate.py").read_text() + "\n"
     source += (directory / "device_dashboard.py").read_text() + "\n"
     return source, count * period / 1000 + 90
 
@@ -142,6 +162,31 @@ def main():
         action="store_true",
         help="Ignore physical taps/press feedback during scripted HR diagnostic only",
     )
+    parser.add_argument(
+        "--native-rle",
+        action="store_true",
+        help="Experimental C framebuffer run-fill expansion of arrow RLE",
+    )
+    parser.add_argument(
+        "--prepare-ui",
+        action="store_true",
+        help="Prepare/report initial dashboard frame before starting replay deadlines",
+    )
+    parser.add_argument(
+        "--idle-gc",
+        action="store_true",
+        help="Experimental GC collection in measured slack; requires --prepare-ui",
+    )
+    parser.add_argument(
+        "--packed-nav",
+        action="store_true",
+        help="Skip redundant legacy trace geometry rebuild for fixed map packs",
+    )
+    parser.add_argument(
+        "--coalesce-ui",
+        action="store_true",
+        help="Coalesce nonurgent UI redraws near replay deadlines; touch stays urgent",
+    )
     args = parser.parse_args()
     directory = Path(__file__).resolve().parent
     source, timeout = build_source(
@@ -155,6 +200,11 @@ def main():
         prepare_ble=args.prepare_ble,
         fast_lcd=args.fast_lcd,
         lock_input=args.lock_input,
+        native_rle=args.native_rle,
+        prepare_ui=args.prepare_ui,
+        idle_gc=args.idle_gc,
+        packed_nav=args.packed_nav,
+        coalesce_ui=args.coalesce_ui,
     )
     compile(source, "<dashboard-harness>", "exec")
     with tempfile.NamedTemporaryFile(mode="w", suffix=".py") as file:

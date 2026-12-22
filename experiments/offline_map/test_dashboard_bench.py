@@ -58,6 +58,28 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue(widget.force)
         self.assertTrue(widget.dirty)
 
+    def test_packed_reload_does_not_rebuild_trace_geometry(self):
+        tree = ast.parse((ROOT / "device_dashboard.py").read_text())
+        namespace = {}
+        load_node(nested_node(tree, "reload_packed_map"), namespace)
+        updates = []
+        nav = types.SimpleNamespace(
+            streamer=object(),
+            last_lat=49.9,
+            last_lon=8.65,
+            route_widget=types.SimpleNamespace(update=updates.append, dirty=False),
+            dirty=False,
+            _map_anchor=None,
+        )
+        namespace["reload_packed_map"](nav)
+        self.assertEqual(updates, [(49.9, 8.65)])
+        self.assertEqual(nav._map_anchor, (49.9, 8.65))
+        self.assertTrue(nav.dirty)
+        self.assertTrue(nav.route_widget.dirty)
+        nav.streamer = None
+        namespace["reload_packed_map"](nav)
+        self.assertEqual(len(updates), 1)
+
     def test_replay_alignment_and_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -113,6 +135,38 @@ class DashboardTests(unittest.TestCase):
                 build_source(ROOT, dest, gpx, hr_test=True)
             with self.assertRaisesRegex(ValueError, "Input lock"):
                 build_source(ROOT, dest, gpx, lock_input=True)
+            advanced, _ = build_source(
+                ROOT,
+                dest,
+                gpx,
+                fast_arrows=True,
+                native_rle=True,
+                prepare_ui=True,
+                idle_gc=True,
+                packed_nav=True,
+                coalesce_ui=True,
+            )
+            compile(advanced, "<advanced-dashboard>", "exec")
+            flags = {
+                node.targets[0].id: ast.literal_eval(node.value)
+                for node in ast.parse(advanced).body[:15]
+            }
+            for name in (
+                "NATIVE_RLE",
+                "PREPARE_UI",
+                "IDLE_GC",
+                "PACKED_NAV",
+                "COALESCE_UI",
+            ):
+                self.assertTrue(flags[name])
+            for options, message in (
+                ({"native_rle": True}, "Native RLE"),
+                ({"idle_gc": True}, "Idle GC"),
+                ({"packed_nav": True, "map_enabled": False}, "Packed navigation"),
+                ({"coalesce_ui": True}, "UI coalescing"),
+            ):
+                with self.assertRaisesRegex(ValueError, message):
+                    build_source(ROOT, dest, gpx, **options)
             # Wrong route must not be used with a superficially valid map pack.
             gpx.write_text(gpx.read_text().replace("8.65", "8.66"))
             # Translating the whole route can preserve relative map samples;

@@ -17,6 +17,17 @@ settings.UI_PROFILE = False
 settings.UI_METRICS_OSD = True
 
 
+def reload_packed_map(navigation):
+    """The fixed pack owns background geometry; keep the anchor bookkeeping."""
+    if navigation.streamer is None:
+        return
+    position = (navigation.last_lat, navigation.last_lon)
+    navigation._map_anchor = position
+    navigation.route_widget.update(position)
+    navigation.route_widget.dirty = True
+    navigation.dirty = True
+
+
 class DashboardMap(RouteWidget):
     def __init__(self, original, file, header):
         super().__init__(original.name, original.x, original.y, original.w, original.h)
@@ -132,9 +143,12 @@ class DashboardApp(app_module.AppManager):
                     time.ticks_diff(time.ticks_us(), self.test_started_us) // 1000,
                 )
             t = time.ticks_us()
+            self.last_fix_begin_us = t
             self.on_gpx(point[0], point[1], 25, 2)
-            self.max_fix_us = max(self.max_fix_us, time.ticks_diff(time.ticks_us(), t))
+            self.last_fix_work_us = time.ticks_diff(time.ticks_us(), t)
+            self.max_fix_us = max(self.max_fix_us, self.last_fix_work_us)
             due = time.ticks_add(due, period_us)
+            self.next_fix_due_us = due
             wait = time.ticks_diff(due, time.ticks_us())
             if wait < 0:
                 self.replay_late += 1
@@ -182,10 +196,16 @@ class DashboardApp(app_module.AppManager):
         while True:
             due = time.ticks_add(time.ticks_us(), 20000)
             await asyncio.sleep_ms(20)
+            self.low_free = min(self.low_free, gc.mem_free())
+            if self.gc_policy is not None:
+                gc_us = self.gc_policy.poll(self.next_fix_due_us)
+                if gc_us:
+                    print(
+                        "DASH_IDLE_GC", "sample", self.map.index, "duration_us", gc_us
+                    )
             self.max_loop_lag_us = max(
                 self.max_loop_lag_us, max(0, time.ticks_diff(time.ticks_us(), due))
             )
-            self.low_free = min(self.low_free, gc.mem_free())
             if time.ticks_diff(time.ticks_ms(), last_report) >= 5000:
                 last_report = time.ticks_ms()
                 print(
@@ -214,12 +234,15 @@ class DashboardApp(app_module.AppManager):
         self.delivery_misses = self.replay_late = self.coalesced = self.errors = 0
         self.deliveries = self.hidden_deliveries = self.max_delivery_us = 0
         self.pending = None
+        self.next_fix_due_us = None
+        self.gc_policy = None
         self.tap_pending = None
         self.tap_count = self.tap_deliveries = self.tap_coalesced = 0
         self.ignored_taps = 0
         self.max_tap_us = 0
         self.arrow_decodes = self.arrow_decode_us = self.max_arrow_decode_us = 0
         self.last_ui_draw_us = 0
+        self.last_fix_begin_us = self.last_fix_work_us = 0
         self.low_free = gc.mem_free()
         nav = self.hud.widgets["NAVIGATION"]
         file = open("/_offline_bench.omap", "rb")
@@ -245,6 +268,27 @@ class DashboardApp(app_module.AppManager):
         original_arrow = nav_info_module.ArrowSprites
         profile_restores = []
         profile_stats = {}
+        original_route_reload = nav._reload_visible_route
+        reload_stats = [0, 0, 0]
+        profile_stats["PACKED_MAP_RELOAD" if PACKED_NAV else "LEGACY_ROUTE_RELOAD"] = (
+            reload_stats
+        )
+
+        def timed_route_reload():
+            t = time.ticks_us()
+            if PACKED_NAV:
+                reload_packed_map(nav)
+            else:
+                original_route_reload()
+            duration = time.ticks_diff(time.ticks_us(), t)
+            reload_stats[0] += 1
+            reload_stats[1] += duration
+            reload_stats[2] = max(reload_stats[2], duration)
+            print(
+                "DASH_ROUTE_RELOAD", "sample", self.map.index, "duration_us", duration
+            )
+
+        nav._reload_visible_route = timed_route_reload
 
         def profile_widget(widget, label):
             original = widget.render
@@ -286,6 +330,50 @@ class DashboardApp(app_module.AppManager):
 
             fast_transfer = ChunkedRegionTransfer(self.display, framebuf, _swap_rgb565)
             self.display._flush_region = fast_transfer.flush_region
+        sensor_restores = []
+        sensor_stats = [0, 0, 0, 0]
+        application = self
+
+        class TimedSensorBus:
+            def __init__(self, bus):
+                self.bus = bus
+
+            def __getattr__(self, name):
+                original = getattr(self.bus, name)
+                if name not in ("writeto", "readfrom"):
+                    return original
+
+                def measured(*args, **kwargs):
+                    began = time.ticks_us()
+                    failed = True
+                    try:
+                        result = original(*args, **kwargs)
+                        failed = False
+                        return result
+                    finally:
+                        duration = time.ticks_diff(time.ticks_us(), began)
+                        sensor_stats[0] += 1
+                        sensor_stats[1] += duration
+                        sensor_stats[2] = max(sensor_stats[2], duration)
+                        sensor_stats[3] += failed
+                        if duration >= 10000:
+                            print(
+                                "DASH_SENSOR_IO",
+                                name,
+                                "sample",
+                                application.map.index,
+                                "duration_us",
+                                duration,
+                                "failed",
+                                failed,
+                            )
+
+                return measured
+
+        for sensor in self.sensors:
+            if hasattr(sensor, "i2c"):
+                sensor_restores.append((sensor, sensor.i2c))
+                sensor.i2c = TimedSensorBus(sensor.i2c)
         self.hr_probe = (
             HRProbe(self.map, self.display) if (HR_TEST or PREPARE_BLE) else None
         )
@@ -303,7 +391,14 @@ class DashboardApp(app_module.AppManager):
         arrow_theme = tuple(
             (role, COLORS[role]) for role in sorted(set(ARROW_COLOR_ROLES.values()))
         )
-        arrow_cache = OneArrowCache(original_arrow, framebuf)
+        decoder = (
+            native_arrow_constructor(
+                original_arrow, framebuf, ARROW_COLOR_ROLES, COLORS
+            )
+            if NATIVE_RLE
+            else original_arrow
+        )
+        arrow_cache = OneArrowCache(decoder, framebuf)
 
         def profile_arrow(display, sign, w=128, h=128):
             before = arrow_cache.misses
@@ -393,6 +488,10 @@ class DashboardApp(app_module.AppManager):
                             duration,
                             "map_frame",
                             self.map.current,
+                            "fix_start_lag_us",
+                            time.ticks_diff(self.last_fix_begin_us, due),
+                            "fix_work_us",
+                            self.last_fix_work_us,
                         )
                     self.deliveries += 1
                     self.pending = None
@@ -409,8 +508,62 @@ class DashboardApp(app_module.AppManager):
         asyncio.get_event_loop().set_exception_handler(exception_handler)
         self.hud.render = render
         self.display.flush = flush
+        nav_info_module.ArrowSprites = profile_arrow
+        if PREPARE_UI:
+            prepared = time.ticks_us()
+            self.map.index = 0
+            self._set_gps_status("Simulation")
+            first = REPLAY_POINTS[0]
+            self.on_gpx(first[0], first[1], 25, 2)
+            self.hud.render()
+            self.display.flush()
+            print(
+                "DASH_UI_PREPARE",
+                "duration_us",
+                time.ticks_diff(time.ticks_us(), prepared),
+                "ui_draw_us",
+                self.ui_draw_us,
+                "flush_us",
+                self.flush_us,
+                "pixel_bytes",
+                self.pixel_bytes,
+                "map_loads",
+                self.map.loads,
+                "map_read_us",
+                self.map.read_us,
+                "map_draw_us",
+                self.map.draw_us,
+                "arrow_decodes",
+                self.arrow_decodes,
+                "arrow_decode_us",
+                self.arrow_decode_us,
+            )
+            # Keep warmed buffers/caches, but exclude setup from active-replay
+            # counters. Startup is reported above, not silently counted as free.
+            self.flushes = self.pixel_bytes = self.flush_us = self.ui_draw_us = 0
+            self.max_flush_us = self.max_fix_us = self.last_ui_draw_us = 0
+            self.arrow_decodes = self.arrow_decode_us = self.max_arrow_decode_us = 0
+            self.arrow_blit_us = self.max_arrow_blit_us = 0
+            self.map.loads = self.map.read_us = self.map.draw_us = (
+                self.map.max_read_us
+            ) = 0
+            arrow_cache.hits = arrow_cache.misses = 0
+            for row in profile_stats.values():
+                row[0] = row[1] = row[2] = 0
+            if fast_transfer is not None:
+                fast_transfer.writes = fast_transfer.bytes = 0
         memory("dashboard_before")
         tasks("dashboard_before")
+        if IDLE_GC:
+            self.gc_policy = SlackGC(gc, time)
+            self.gc_policy.start()
+            print(
+                "DASH_GC_PREPARE",
+                "duration_us",
+                self.gc_policy.initial_us,
+                "allocation_threshold",
+                self.gc_policy.threshold,
+            )
         print(
             "DASH_START",
             "period_ms",
@@ -421,6 +574,16 @@ class DashboardApp(app_module.AppManager):
             MAP_ENABLED,
             "fast_arrows",
             FAST_ARROWS,
+            "native_rle",
+            NATIVE_RLE,
+            "prepare_ui",
+            PREPARE_UI,
+            "idle_gc",
+            IDLE_GC,
+            "packed_nav",
+            PACKED_NAV,
+            "coalesce_ui",
+            COALESCE_UI,
             "hr_test",
             HR_TEST,
             "prepare_ble",
@@ -441,6 +604,20 @@ class DashboardApp(app_module.AppManager):
             self.touch_gui is not None,
         )
         nav_info_module.ArrowSprites = profile_arrow
+        original_ready = self._ui_ready
+        render_gate = None
+        if COALESCE_UI:
+
+            async def wait_ms(wake, milliseconds):
+                try:
+                    await asyncio.wait_for_ms(wake.wait(), milliseconds)
+                except asyncio.TimeoutError:
+                    pass
+
+            render_gate = ReplayRenderEvent(
+                original_ready, self, time, asyncio.Event(), wait_ms
+            )
+            self._ui_ready = render_gate
         # Run the deployed coroutines with explicit task ownership so all are
         # cancelled before the read-only guard is released after the finite test.
         self.timer.start()
@@ -559,6 +736,31 @@ class DashboardApp(app_module.AppManager):
                     "scratch_bytes",
                     len(fast_transfer.buffer),
                 )
+            if render_gate is not None:
+                print("DASH_UI_GATE", "coalesced_requests", render_gate.coalesced)
+            print(
+                "DASH_SENSOR_SUMMARY",
+                "io_calls",
+                sensor_stats[0],
+                "io_total_us",
+                sensor_stats[1],
+                "io_max_us",
+                sensor_stats[2],
+                "io_errors",
+                sensor_stats[3],
+            )
+            if self.gc_policy is not None:
+                print(
+                    "DASH_GC_SUMMARY",
+                    "collections",
+                    self.gc_policy.count,
+                    "total_us",
+                    self.gc_policy.total_us,
+                    "max_us",
+                    self.gc_policy.max_us,
+                    "deferred_polls",
+                    self.gc_policy.deferred,
+                )
             if self.hr_probe is not None:
                 self.hr_probe.report()
             tasks("dashboard_after")
@@ -575,21 +777,28 @@ class DashboardApp(app_module.AppManager):
             for task in running:
                 task.cancel()
             await asyncio.sleep_ms(0)
+            if self.gc_policy is not None:
+                self.gc_policy.restore()
             file.close()
             if nav.streamer is not None:
                 nav.streamer.rcb.close()
             if self.hr_probe is not None:
                 self.hr_probe.restore()
             self.display._flush_region = original_region_transfer
+            for sensor, bus in sensor_restores:
+                sensor.i2c = bus
             for widget, original in profile_restores:
                 widget.render = original
             nav_info_module.ArrowSprites = original_arrow
+            nav._reload_visible_route = original_route_reload
             asyncio.get_event_loop().set_exception_handler(None)
             self.hud.render = original_render
             self.display.flush = original_flush
+            self._ui_ready = original_ready
 
 
 def run_dashboard():
+    original_gc_enabled = gc.isenabled()
     original_open = builtins.open
     import sys
 
@@ -628,6 +837,10 @@ def run_dashboard():
         exec(startup, {"__name__": "__main__"})
     finally:
         app_module.AppManager = original_app
+        if original_gc_enabled:
+            gc.enable()
+        else:
+            gc.disable()
         builtins.open = original_open
         sys.modules["os"] = original_os
         for module in references:

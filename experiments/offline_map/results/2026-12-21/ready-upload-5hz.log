@@ -1,0 +1,23 @@
+b'nXOdc51znXOdc51znXOdc51znXOdc51znXOdc51znXOdc51znXOdc51znXOdc51znXOdc51znXOdc51znXOdc51znU63R1dHVU61TrVOt/v/+//7//v/+/1OtU63R1dHV0dVTrTfON843zlznN843zjfON843zjfON843zjfON843zjfON843zjfON843zjfON843zjfON843zjfON843zjfOXOdc51znXOdc51znXOdc51znXOdc51znXOdTrVOtU63R1dHV0dXR1f//uxO7E7sT///+//7//v9TrdHVU61c51znXOc3zjfO\r\n\x04\x04>R\x01\x80\x00\x01'
+Traceback (most recent call last):
+  File "/home/dramirez/projects/bike_computer/experiments/offline_map/upload_bench.py", line 66, in upload
+    raise IOError("Byte-for-byte readback mismatch")
+OSError: Byte-for-byte readback mismatch
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/dramirez/projects/bike_computer/experiments/offline_map/upload_bench.py", line 100, in <module>
+    main()
+  File "/home/dramirez/projects/bike_computer/experiments/offline_map/upload_bench.py", line 94, in main
+    upload(board, args.source)
+  File "/home/dramirez/projects/bike_computer/experiments/offline_map/upload_bench.py", line 68, in upload
+    execute("_upload_f.close()")
+  File "/home/dramirez/projects/bike_computer/experiments/offline_map/upload_bench.py", line 23, in execute
+    out, error = board.exec_raw(code, timeout=20)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3/dist-packages/mpremote/pyboard.py", line 456, in exec_raw
+    self.exec_raw_no_follow(command)
+  File "/usr/lib/python3/dist-packages/mpremote/pyboard.py", line 440, in exec_raw_no_follow
+    raise PyboardError("could not enter raw repl")
+mpremote.pyboard.PyboardError: could not enter raw repl

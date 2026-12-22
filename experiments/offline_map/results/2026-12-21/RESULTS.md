@@ -1,15 +1,19 @@
 # Physical-device attempt — 2026-12-21
 
-**Current status: internal-flash upload issue resolved; isolated and full-dashboard 1 Hz/5 Hz simulations completed. Full-dashboard runs expose deadline misses and ~1-second scheduler stalls. SD testing is blocked by the empty slot. Production integration is not approved.**
+**Current status: latest two visible-map 5 Hz runs delivered all 360 fixes with zero misses, 160/191 ms peak delivery; optimized 1 Hz also passed before the final UI gate. Startup is explicitly prepared/reported. Earlier failures and borderline misses are preserved. SD testing is blocked by the empty slot. Newest physical acceptance and production review remain open; no production integration is approved.**
 
-Latest: [HR_STALL_RESULTS.md](HR_STALL_RESULTS.md) documents cold dependency
+Latest: [DEADLINE_RESULTS.md](DEADLINE_RESULTS.md) records native RLE expansion,
+GC slack scheduling, redundant trace bypass, urgent-aware UI coalescing,
+all timing stages and a safely recovered upload verification failure.
+
+Earlier: [HR_STALL_RESULTS.md](HR_STALL_RESULTS.md) documents cold dependency
 preparation and 16-row packed SPI transfers. First scripted HR opening fell
 from ~2.24 s to ~171 ms, but full-fix physical acceptance and remaining
 ~0.4 s dashboard/loop delays are still open. No production integration.
 
 See [ARROW_RESULTS.md](ARROW_RESULTS.md) for the earlier confirmed bottleneck
 and experimental improvement: native arrow copying + bounded cache reduced
-peak 5 Hz delivery to ~0.49 s, but deadlines still fail. Optimized physical
+peak 5 Hz delivery to ~0.49 s, but deadlines still failed at that stage. Optimized physical
 touch acceptance is pending. Automatic panel switching is now opt-in.
 See [DASHBOARD_RESULTS.md](DASHBOARD_RESULTS.md) for earlier coexistence
 measurements and failed physical touch acceptance.

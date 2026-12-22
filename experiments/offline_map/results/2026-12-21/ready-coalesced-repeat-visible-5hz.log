@@ -1,0 +1,118 @@
+HOST dashboard simulation timeout 162.0 local_pack experiments/offline_map/long-5hz.omap
+Boot: display ms 1024
+Boot: imports ms 1169
+New route for:  routes/arheilgen_to_ludwigsturm.gpx
+RouteCacheBinary(
+  n=180,
+  distance_m=8066,
+  ascent_m=135,
+  start=(49.90108, 8.657573),
+  end=(49.84301, 8.660837),
+  elevation=129..242,
+  bounds=(49.842648, 8.651359)..(49.901448, 8.670823)
+)
+HR_PHASE LCD.region sample -1 started_us 1065980720 duration_us 131474
+HR_PHASE ble_module_load sample -1 started_us 1066112866 duration_us 1757957
+HR_PHASE ble_security_module_load sample -1 started_us 1067872647 duration_us 255289
+HR_PREPARE duration_us 2016438 ble_active False
+DASH_ROUTE_RELOAD sample 0 duration_us 92
+DASH_SLOW_WIDGET TIMER sample 0 duration_us 117362
+DASH_ARROW_DECODE sample 0 duration_us 28973
+DASH_ARROW_BLIT sample 0 duration_us 4887
+DASH_SLOW_WIDGET TURN_PANEL sample 0 duration_us 132401
+DASH_SLOW_WIDGET NAVIGATION sample 0 duration_us 205236
+HR_PHASE LCD.region sample 0 started_us 1068679935 duration_us 100539
+DASH_UI_PREPARE duration_us 676989 ui_draw_us 540676 flush_us 128876 pixel_bytes 284984 map_loads 1 map_read_us 57185 map_draw_us 10754 arrow_decodes 1 arrow_decode_us 28973
+MEM dashboard_before free 7665248 allocated 671072
+stack: 2880 out of 15360
+GC: total: 1127360, used: 671072, free: 456288, max new split: 7208960
+ No. of 1-blocks: 3661, 2-blocks: 589, max blk sz: 19200, max free sz: 18177
+IDF_HEAP dashboard_before [(32767, 32031, 31744, 32031), (8388608, 7213956, 7208960, 7213956), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 199896, 163840, 129364)]
+TASKS dashboard_before runtime stats unavailable
+DASH_GC_PREPARE duration_us 79336 allocation_threshold 262144
+DASH_START period_ms 200 samples 360 map_enabled True fast_arrows True native_rle True prepare_ui True idle_gc True packed_nav True coalesce_ui True hr_test False prepare_ble True fast_lcd True input_locked False interactive True recording False storage internal_flash sensor_count 1 touch True
+Boot: dashboard ms 6277
+DASH_ARROW_DECODE sample 1 duration_us 29157
+DASH_ARROW_BLIT sample 1 duration_us 4982
+BQ25185 ms=17175630 state=idle_or_full STAT1=1 STAT2=1
+DASH_ARROW_DECODE sample 2 duration_us 29726
+DASH_ARROW_BLIT sample 2 duration_us 4758
+DASH_SAMPLE 25 gc_free 7442416 ui_flushes 26 pixel_bytes 1100780 max_flush_us 62423 max_loop_lag_us 139880 delivery_misses 0 map_visible True
+DASH_IDLE_GC sample 32 duration_us 80806
+HR_PHASE LCD.region sample 50 started_us 5454547 duration_us 34406
+DASH_SAMPLE 50 gc_free 7555408 ui_flushes 55 pixel_bytes 2297496 max_flush_us 62423 max_loop_lag_us 149808 delivery_misses 0 map_visible True
+DASH_ROUTE_RELOAD sample 63 duration_us 94
+DASH_SAMPLE 75 gc_free 7416224 ui_flushes 81 pixel_bytes 3306316 max_flush_us 62423 max_loop_lag_us 149808 delivery_misses 0 map_visible True
+DASH_IDLE_GC sample 80 duration_us 80934
+HR_PHASE LCD.region sample 100 started_us 15445813 duration_us 34360
+DASH_SAMPLE 101 gc_free 7545536 ui_flushes 107 pixel_bytes 4452416 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_ROUTE_RELOAD sample 114 duration_us 82
+DASH_ARROW_DECODE sample 114 duration_us 28265
+DASH_ARROW_BLIT sample 114 duration_us 4720
+DASH_ARROW_DECODE sample 121 duration_us 28938
+DASH_ARROW_BLIT sample 121 duration_us 4921
+DASH_IDLE_GC sample 122 duration_us 81321
+DASH_SAMPLE 126 gc_free 7636816 ui_flushes 135 pixel_bytes 5662736 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_ROUTE_RELOAD sample 139 duration_us 97
+HR_PHASE LCD.region sample 150 started_us 25471670 duration_us 27114
+DASH_SAMPLE 151 gc_free 7490160 ui_flushes 161 pixel_bytes 6747424 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_IDLE_GC sample 168 duration_us 81191
+DASH_SAMPLE 176 gc_free 7614512 ui_flushes 188 pixel_bytes 7805104 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_ROUTE_RELOAD sample 190 duration_us 100
+HR_PHASE LCD.region sample 200 started_us 35471553 duration_us 27110
+DASH_SAMPLE 201 gc_free 7475920 ui_flushes 213 pixel_bytes 8838666 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_IDLE_GC sample 217 duration_us 81172
+DASH_SAMPLE 226 gc_free 7609616 ui_flushes 240 pixel_bytes 9811254 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_ARROW_DECODE sample 227 duration_us 28835
+DASH_ARROW_BLIT sample 227 duration_us 4827
+DASH_ARROW_DECODE sample 233 duration_us 40556
+DASH_ARROW_BLIT sample 233 duration_us 4885
+DASH_ROUTE_RELOAD sample 245 duration_us 101
+HR_PHASE LCD.region sample 250 started_us 45475483 duration_us 27091
+DASH_IDLE_GC sample 251 duration_us 80989
+DASH_SAMPLE 251 gc_free 7659664 ui_flushes 266 pixel_bytes 10990356 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_SAMPLE 276 gc_free 7524848 ui_flushes 292 pixel_bytes 11939964 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_ROUTE_RELOAD sample 297 duration_us 88
+HR_PHASE LCD.region sample 300 started_us 55445241 duration_us 27100
+DASH_IDLE_GC sample 302 duration_us 81304
+DASH_SAMPLE 302 gc_free 7659936 ui_flushes 318 pixel_bytes 13004480 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_SAMPLE 327 gc_free 7523264 ui_flushes 345 pixel_bytes 13956752 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_ROUTE_RELOAD sample 348 duration_us 93
+HR_PHASE LCD.region sample 350 started_us 65452226 duration_us 27122
+DASH_IDLE_GC sample 352 duration_us 81299
+DASH_SAMPLE 352 gc_free 7659792 ui_flushes 372 pixel_bytes 14966670 max_flush_us 62423 max_loop_lag_us 154044 delivery_misses 0 map_visible True
+DASH_SUMMARY elapsed_us 72120165 samples 360 ui_flushes 381 pixel_bytes 15222318 ui_draw_us 2829293 flush_us 8504985 max_flush_us 62423 map_loads 7 map_read_us 375522 max_map_read_us 55904 map_draw_us 610240 max_fix_us 9540 max_loop_lag_us 154044 map_deliveries 360 hidden_deliveries 0 max_delivery_us 190931 delivery_misses 0 replay_late 0 coalesced 0 min_sampled_gc_free 7345616 task_errors 0 ignored_taps 0 accepted_taps 0 tap_deliveries 0 tap_coalesced 0 tap_pending False max_tap_to_next_lcd_us 0 arrow_decodes 6 arrow_decode_us 185477 max_arrow_decode_us 40556 arrow_blit_us 29093 max_arrow_blit_us 4982 arrow_cache_hits 0 arrow_cache_misses 6
+DASH_WIDGET_SUMMARY PACKED_MAP_RELOAD calls 7 total_us 655 max_us 101
+DASH_WIDGET_SUMMARY TIMER calls 72 total_us 150441 max_us 3922
+DASH_WIDGET_SUMMARY HR_TOGGLE calls 0 total_us 0 max_us 0
+DASH_WIDGET_SUMMARY TURN_DESCRIPTION calls 6 total_us 48942 max_us 11950
+DASH_WIDGET_SUMMARY REC_STATUS calls 0 total_us 0 max_us 0
+DASH_WIDGET_SUMMARY HEART_RATE calls 0 total_us 0 max_us 0
+DASH_WIDGET_SUMMARY HTU21_OSD calls 6 total_us 9913 max_us 1713
+DASH_WIDGET_SUMMARY SPEED calls 0 total_us 0 max_us 0
+DASH_WIDGET_SUMMARY GPS_STATUS calls 1 total_us 6735 max_us 6735
+DASH_WIDGET_SUMMARY MAP calls 359 total_us 1051161 max_us 66659
+DASH_WIDGET_SUMMARY ROUTES calls 0 total_us 0 max_us 0
+DASH_WIDGET_SUMMARY ALARMS calls 0 total_us 0 max_us 0
+DASH_WIDGET_SUMMARY ROUTE_RECORDER calls 0 total_us 0 max_us 0
+DASH_WIDGET_SUMMARY RIDE calls 0 total_us 0 max_us 0
+DASH_WIDGET_SUMMARY DISTANCE calls 343 total_us 1087823 max_us 7411
+DASH_WIDGET_SUMMARY TURN_PANEL calls 33 total_us 384441 max_us 60046
+DASH_WIDGET_SUMMARY TURN_DISTANCE calls 33 total_us 98706 max_us 4868
+DASH_WIDGET_SUMMARY NAVIGATION calls 359 total_us 1494743 max_us 70071
+FAST_LCD_SUMMARY chunk_writes 2866 pixel_bytes 15222318 scratch_bytes 10240
+DASH_UI_GATE coalesced_requests 45
+DASH_SENSOR_SUMMARY io_calls 60 io_total_us 47134 io_max_us 1029 io_errors 0
+DASH_GC_SUMMARY collections 8 total_us 649016 max_us 81321 deferred_polls 21
+HR_PHASE_SUMMARY BLE.active.query calls 1 total_us 27 max_us 27
+HR_PHASE_SUMMARY LCD.prepare_spi calls 383 total_us 51340 max_us 1075
+HR_PHASE_SUMMARY LCD.region calls 1404 total_us 8298243 max_us 131474
+HR_PHASE_SUMMARY ble_module_load calls 1 total_us 1757957 max_us 1757957
+HR_PHASE_SUMMARY ble_security_module_load calls 1 total_us 255289 max_us 255289
+TASKS dashboard_after runtime stats unavailable
+MEM dashboard_after free 7659760 allocated 676560
+stack: 2880 out of 15360
+GC: total: 1127360, used: 676560, free: 450800, max new split: 7208960
+ No. of 1-blocks: 3743, 2-blocks: 642, max blk sz: 19200, max free sz: 6963
+IDF_HEAP dashboard_after [(32767, 32031, 31744, 32031), (8388608, 7213956, 7208960, 7213956), (8096, 7716, 7680, 7716), (22308, 4, 0, 4), (32768, 32032, 31744, 32032), (249736, 199896, 163840, 129364)]
+DASH_DONE: finite test ended; reset to resume normal firmware

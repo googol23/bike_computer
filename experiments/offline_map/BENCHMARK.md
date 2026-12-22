@@ -1,6 +1,6 @@
 # ESP32-S3 offline map benchmark
 
-This experiment runs on the real device with its deployed config and ST7796
+The isolated `device_bench.py` runs on the real device with its deployed config and ST7796
 driver. It is not the production dashboard: it uses the real 320×480 LCD,
 the existing 155×208 map rectangle (or optional 310×208), a fixed GNSS replay,
 and identical backlight and CPU frequency between modes. It does not import
@@ -16,20 +16,31 @@ The map is substituted in RAM only; production files are not deployed/changed.
 Recording and filesystem mutations are blocked. The runner is
 `run_dashboard_bench.py`; it requires a matching, verified 25 km/h narrow pack.
 
-**Important:** original full-dashboard runs missed map delivery deadlines at
-both 1 Hz and 5 Hz; the user confirmed significantly delayed physical touch.
+**Latest:** [DEADLINE_RESULTS.md](results/2026-12-21/DEADLINE_RESULTS.md)
+records two continuously visible-map 5 Hz runs with all 360 fixes delivered,
+zero missed deadlines/dropped fixes/task errors and 160/191 ms peak delivery.
+An optimized 1 Hz run also had zero misses (before the final UI event gate).
+Earlier borderline/failing runs remain documented. Cold BLE/UI preparation is
+reported separately, not silently counted as zero-cost startup. Newest options
+are `--native-rle --prepare-ui --idle-gc --packed-nav --coalesce-ui` in addition
+to the earlier optimizations. See the report for their finite-replay-only
+limitations, measured startup and GC costs, and required physical reacceptance.
+Production integration remains deferred; these short runs are not guarantees.
+
+Historical progression: original full-dashboard runs missed deadlines at both
+1 Hz and 5 Hz; the user confirmed significantly delayed physical touch.
 See [ARROW_RESULTS.md](results/2026-12-21/ARROW_RESULTS.md): profiling confirmed
 ~830 ms turn-arrow copying even without the map. Experimental `--fast-arrows`
 (native copy + bounded cache) reduced peak arrow copying to ~5 ms and peak
-5 Hz map delivery from ~1.31 s to ~0.49 s, but deadlines still fail.
+5 Hz map delivery from ~1.31 s to ~0.49 s, but that stage still missed deadlines.
 See [HR_STALL_RESULTS.md](results/2026-12-21/HR_STALL_RESULTS.md) for subsequent
 fixes: cold BLE dependency work is prepared before replay (`--prepare-ble`),
 and packed 16-row transfers (`--fast-lcd`) cut accumulated flush wall time by
 ~58% in controlled runs using 10 KiB scratch. First scripted HR opening fell
-from ~2.24 s to ~171 ms, but ~0.4 s dashboard/loop stalls and deadline misses
-remain. Preparation itself takes ~1.94 s and is not included in replay metrics.
-Production integration remains blocked; full-fix physical touch acceptance,
-real watch connection/HR traffic, power and SD remain outstanding.
+from ~2.24 s to ~171 ms, but ~0.4 s stalls and deadline misses remained at
+that stage. Preparation itself takes ~1.94 s and is not included in replay metrics.
+A watch connection was subsequently user-confirmed. Newest-option physical
+touch acceptance, sustained live HR traffic, power and SD remain outstanding.
 
 The runner now defaults to manual panel switching. Automatic Ride/Dashboard
 occlusion testing requires explicit `--panel-test`; it is not a phantom touch.
@@ -40,7 +51,8 @@ Neither flag belongs in a physical acceptance test. For a manual run:
 
 ```sh
 .venv/bin/python run_dashboard_bench.py --pack long-5hz.omap --fast-arrows \
-  --prepare-ble --fast-lcd --log results/2026-12-21/next-touch-test.log
+  --native-rle --prepare-ble --fast-lcd --prepare-ui --idle-gc --packed-nav \
+  --coalesce-ui --log results/2026-12-21/next-touch-test.log
 ```
 
 This runs a finite simulation and then leaves a static display. No new run
